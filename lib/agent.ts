@@ -84,17 +84,27 @@ export async function runBookingAgent({
         };
       };
 
-      const modelName = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
-      const modelUsed = Boolean(process.env.OPENAI_API_KEY);
+      const modelName =
+        process.env.SANDBASE_MODEL ??
+        process.env.OPENAI_MODEL ??
+        "deepseek/deepseek-v4.1-flash:free";
+      const apiKey = process.env.SANDBASE_API_KEY ?? process.env.OPENAI_API_KEY;
+      const modelUsed = Boolean(apiKey);
       let inputTokens: number | null = null;
       let outputTokens: number | null = null;
       let totalTokens: number | null = null;
       let answer: string;
 
       if (modelUsed) {
-        const openai = createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
+        const openai = createOpenAI({
+          apiKey,
+          baseURL:
+            process.env.SANDBASE_BASE_URL ??
+            process.env.OPENAI_BASE_URL ??
+            "https://api.sandbase.ai/v1",
+        });
         const result = await generateText({
-          model: openai(modelName),
+          model: openai.chat(modelName),
           instructions:
             "You are a desk-booking agent. Call reserveDesk exactly once for the requested desk and ISO time slot. After a successful tool result, state the receipt, desk, and time in one short sentence. Never invent a receipt.",
           prompt,

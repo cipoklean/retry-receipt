@@ -22,9 +22,9 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-No credentials are needed to reproduce the database behavior. Without `OPENAI_API_KEY`, a deterministic parser extracts the desk and time and calls the same real tool.
+No credentials are needed to reproduce the database behavior. Without a SandBase key, a deterministic parser extracts the desk and time and calls the same real tool.
 
-### Enable the model run
+### Enable the SandBase model run
 
 ```bash
 cp .env.example .env.local
@@ -33,11 +33,14 @@ cp .env.example .env.local
 Set:
 
 ```text
-OPENAI_API_KEY=...
-OPENAI_MODEL=gpt-4.1-mini
+SANDBASE_API_KEY=...
+SANDBASE_BASE_URL=https://api.sandbase.ai/v1
+SANDBASE_MODEL=deepseek/deepseek-v4.1-flash:free
 ```
 
-The server uses `generateText` and one `reserveDesk` tool. Restart the dev server after changing environment variables.
+Get the key from [SandBase](https://www.sandbase.ai/). Keep it in `.env.local`; the file is ignored by git.
+
+The server uses `generateText`, SandBase's OpenAI-compatible chat endpoint, and one `reserveDesk` tool. The selected model is free, so the default estimated cost is `$0` even when token counts are present. Restart the dev server after changing environment variables.
 
 ### Enable Sentry
 
@@ -83,14 +86,14 @@ Four cases cover the no-fault path, duplicate naive retry, stable-ID replay, and
 
 Runs append JSON lines to `artifacts/runs.jsonl` unless `RECORD_RUNS=false`. Each row contains the strategy, attempt IDs, booking IDs, latency, token counts, estimated cost, and Sentry trace ID.
 
-The model cost estimate uses these defaults, editable in `.env.local`:
+The cost estimate uses these defaults, editable in `.env.local`:
 
 ```text
-OPENAI_INPUT_PRICE_PER_MILLION=0.40
-OPENAI_OUTPUT_PRICE_PER_MILLION=1.60
+MODEL_INPUT_PRICE_PER_MILLION=0
+MODEL_OUTPUT_PRICE_PER_MILLION=0
 ```
 
-Check the model provider's current pricing before publishing and replace them if needed. For matched evidence, reset the ledger and run each strategy five times with the same prompt, model, settings, and fault state.
+They match the free SandBase model. Update them if you switch to a paid model. For matched evidence, reset the ledger and run each strategy five times with the same prompt, model, settings, and fault state.
 
 ## Architecture
 

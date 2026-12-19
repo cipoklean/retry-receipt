@@ -22,10 +22,14 @@ export function estimateCostUsd(
   if (inputTokens === null || outputTokens === null) return null;
 
   const inputPrice = Number(
-    process.env.OPENAI_INPUT_PRICE_PER_MILLION ?? "0.40",
+    process.env.MODEL_INPUT_PRICE_PER_MILLION ??
+      process.env.OPENAI_INPUT_PRICE_PER_MILLION ??
+      "0",
   );
   const outputPrice = Number(
-    process.env.OPENAI_OUTPUT_PRICE_PER_MILLION ?? "1.60",
+    process.env.MODEL_OUTPUT_PRICE_PER_MILLION ??
+      process.env.OPENAI_OUTPUT_PRICE_PER_MILLION ??
+      "0",
   );
 
   return (

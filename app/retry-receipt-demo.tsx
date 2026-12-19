@@ -242,7 +242,7 @@ export default function RetryReceiptDemo() {
                     <span className="text-slate-500">Model:</span>{" "}
                     {result.modelUsed
                       ? result.model
-                      : "Deterministic parser · add OPENAI_API_KEY for model tracing"}
+                      : "Deterministic parser · add SANDBASE_API_KEY for model tracing"}
                   </p>
                   {result.estimatedCostUsd !== null && (
                     <p>
