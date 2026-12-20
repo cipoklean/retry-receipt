@@ -181,8 +181,8 @@
 /* the tool-call chip inside the drawn chat wraps instead of clipping */
 #product .ui-chat__srcs, #product .ui-chat__src { white-space: normal; height: auto; overflow-wrap: anywhere; }
 
-/* the tracing rows' values wrap inside the visual */
-#tracing .rows__value { overflow-wrap: anywhere; }
+/* the tracing rows' values sit on the line below the name at every width, so there is no second column */
+#tracing .rows__value { grid-column: 1 / -1; grid-row: 2; text-align: left; white-space: normal; max-width: none; overflow-wrap: anywhere; font-variant-numeric: normal; }
 
 /* ---------- #trace: the duration waterfall visual ---------- */
 
@@ -202,8 +202,7 @@
   gap: 16px;
   align-items: center;
   min-height: 40px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
   font-size: 13px;
   line-height: 18px;
 }
@@ -293,7 +292,7 @@
 
 .cmp-ledger { min-height: 176px;
   display: grid;
-  gap: 6px;
+  gap: 9px;
   margin-top: 6px;
   padding: 14px;
   border: 1px solid color-mix(in oklab, var(--ink) 10%, transparent);
@@ -306,8 +305,6 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid color-mix(in oklab, var(--ink) 8%, transparent);
   color: var(--ink);
 }
 
@@ -315,10 +312,10 @@
 
 .cmp-ledger__count { color: var(--ink); font-weight: 600; font-size: 12px; }
 
-.cmp-ledger__row--head { color: var(--muted); font-size: 11px; font-weight: 600; padding-bottom: 4px; }
+.cmp-ledger__row--head { color: var(--muted); font-size: 11px; font-weight: 600; }
 
 .cmp-ledger__op { font-size: 11px; }
-.cmp-ledger__slot { color: var(--ink); font-size: 12px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in oklab, var(--ink) 8%, transparent); }
+.cmp-ledger__slot { color: var(--ink); font-size: 12px; }
 
 .cmp-row {
   align-items: center;
@@ -349,7 +346,7 @@
   grid-template-rows: auto 1fr auto;
   gap: 14px;
   height: 100%;
-  padding: clamp(16px, 2vw, 26px);
+  padding: clamp(16px, 2vw, 26px) 0;
 }
 
 .trace-tier {
@@ -418,7 +415,7 @@
 
 @media (max-width: 639px) {
   .rr-diagram-panel { --p-h: 480px; }
-  .trace-map { height: 100%; padding: 14px; }
+  .trace-map { height: 100%; padding: 14px 0; }
   .trace-tier, .trace-tier--outputs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .trace-tier--outputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trace-node { min-height: 78px; padding: 8px; font-size: 11px; }
@@ -448,4 +445,38 @@
     white-space: nowrap;
     border: 0;
   }
+}
+
+/* the iris cover's even gutter reads as the section's padding where the ground changes */
+#trace { --mo-gap: clamp(26px, 3.2vw, 44px); }
+
+/* tablet: the comparison's ledger fragments sit side by side under their full-width label */
+@media (min-width: 640px) and (max-width: 1023px) {
+  #product { --padb: 210px; }
+  .cmp-ledgers > .cmp-ledgers__cell { grid-column: auto / span 6; }
+  .cmp-ledgers { row-gap: var(--s-4); }
+  #compare .cmp-row { padding-block: 7px; }
+  /* the tracing diagram compresses into the tablet's one screen */
+  .rr-diagram-panel { --p-h: 340px; }
+  .trace-map { padding: 12px 0; gap: 10px; }
+  .trace-node { min-height: 84px; padding: 8px; font-size: 12px; }
+  .trace-node img { max-height: 30px; }
+  .trace-hub { min-height: 80px; font-size: 12px; gap: 8px; }
+  .trace-hub::before, .trace-hub::after { height: 14px; }
+  .trace-hub::before { top: -8px; }
+  .trace-hub::after { bottom: -8px; }
+}
+
+/* phone: the tracing split flattens so the g2m rows are the words and the diagram */
+@media (max-width: 639px) {
+  #tracing .grid.grid--top { display: contents; }
+}
+
+@media (max-width: 639px) {
+  .cmp-ledger { min-height: 236px; align-content: space-between; }
+  .trace-map { grid-template-rows: none; align-content: space-between; }
+  .trace-hub span { width: 100%; }
+  .trace-hub { justify-items: stretch; width: 100%; min-height: 150px; }
+  .trace-node { min-height: 96px; }
+  #tracing .rr-trace-attrs > li { padding-block: var(--s-5); }
 }

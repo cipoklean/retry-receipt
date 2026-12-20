@@ -227,27 +227,35 @@ function TraceRow({ name, time, detail, width, tone = "", strong = false }: { na
 
 function TraceSection() {
   return (
-    <section className="section ground-inverse" id="trace" data-moment="iris-opens" data-moment-opts='{"from":"base"}' aria-labelledby="trace-h">
+    <section className="section ground-inverse g2m" id="trace" data-moment="iris-opens" data-moment-opts='{"from":"base"}' aria-labelledby="trace-h">
       <div className="wrap">
-        <div className="section-head">
-          <h2 id="trace-h">The retry trace</h2>
-          <p className="t-lead">One naive run, fault on, 20 December 2026. A single run on a free tier.</p>
+        <div className="rr-g1">
+          <div className="section-head">
+            <h2 id="trace-h">The retry trace</h2>
+            <p className="t-lead">One naive run, fault on, 20 December 2026. A single run on a free tier.</p>
+          </div>
+          <div className="trace-shell">
+            <ol className="trace-tree" aria-label="Real Sentry span tree for the naive run, first spans">
+              <TraceRow name="POST /api/book" time="38.6 s" width="100%" strong />
+              <TraceRow name="invoke_agent desk-booking-agent" time="38.2 s" width="99%" detail="1,093 in · 126 out" strong />
+              <TraceRow name="generate_content" time="11.9 s" width="31%" detail="486 in · 93 out" />
+              <TraceRow name="execute_tool reserveDesk" time="7.3 ms" width="2%" strong />
+            </ol>
+          </div>
         </div>
-        <div className="trace-shell">
-          <ol className="trace-tree" aria-label="Real Sentry span tree for the naive run">
-            <TraceRow name="POST /api/book" time="38.6 s" width="100%" strong />
-            <TraceRow name="invoke_agent desk-booking-agent" time="38.2 s" width="99%" detail="1,093 in · 126 out" strong />
-            <TraceRow name="generate_content" time="11.9 s" width="31%" detail="486 in · 93 out" />
-            <TraceRow name="execute_tool reserveDesk" time="7.3 ms" width="2%" strong />
-            <TraceRow name="reserveDesk attempt 1" time="2.7 ms" width="1.5%" tone="warn" detail="error · lost_acknowledgement · BK-7B1D6861" />
+        <div className="rr-g2">
+          <div className="trace-shell">
+            <ol className="trace-tree" aria-label="Real Sentry span tree for the naive run, the retry attempts inside the tool execution">
+              <TraceRow name="reserveDesk attempt 1" time="2.7 ms" width="1.5%" tone="warn" detail="error · lost_acknowledgement · BK-7B1D6861" />
             <TraceRow name="sqlite reserve booking" time="0.8 ms" width="1%" detail="saved" />
             <TraceRow name="reserveDesk attempt 2" time="1.5 ms" width="1.5%" detail="BK-9D9D8F95" />
             <TraceRow name="sqlite reserve booking" time="0.4 ms" width="1%" detail="saved" />
             <TraceRow name="generate_content" time="26.3 s" width="68%" detail="607 in · 33 out" />
           </ol>
-          <div className="trace-answer">
-            <span className="t-label">Final answer</span>
-            <p>“Receipt BK-9D9D8F95: Desk A booked for 2026-12-21T10:00:00Z.”</p>
+            <div className="trace-answer">
+              <span className="t-label">Final answer</span>
+              <p>“Receipt BK-9D9D8F95: Desk A booked for 2026-12-21T10:00:00Z.”</p>
+            </div>
           </div>
         </div>
       </div>
@@ -262,8 +270,9 @@ function CompareSection() {
     { feature: "Receipt the answer cites", naive: "BK-9D9D8F95, the second", fixed: "BK-33A07CB5, the first" },
   ];
   return (
-    <section className="section" id="compare" aria-labelledby="compare-h">
+    <section className="section g2m" id="compare" aria-labelledby="compare-h">
       <div className="wrap">
+        <div className="rr-g1">
         <div className="section-head">
           <h2 id="compare-h">Retry identity compared</h2>
           <p className="t-lead">Naive mode gives the retry a new operation ID, so the second insert commits. Fixed mode reuses the request ID; the UNIQUE constraint returns the first booking. Both modes make two model calls.</p>
@@ -281,9 +290,13 @@ function CompareSection() {
               <span role="cell" className="span-4 start-9"><span className="cmp-who" aria-hidden="true">Fixed · </span>{row.fixed}</span>
             </div>
           ))}
-          <div role="row" className="cmp-row grid">
-            <span role="rowheader" className="span-4 cmp-feature">Rows in the ledger</span>
-            <span role="cell" className="span-4 start-5">
+        </div>
+        </div>
+        <div className="rr-g2">
+          <div className="cmp-row cmp-ledgers grid">
+            <span className="span-4 cmp-feature">Rows in the ledger</span>
+            <span className="span-4 start-5 cmp-ledgers__cell">
+              <span className="cmp-who" aria-hidden="true">Naive · </span>
               <span className="cmp-ledger" role="img" aria-label="Naive mode: two rows for one booking, BK-7B1D6861 and BK-9D9D8F95, both Desk A on 2026-12-21 at 10:00 UTC">
                 <span className="cmp-ledger__row cmp-ledger__row--head"><span>Receipt</span><span>Operation ID</span></span>
                 <span className="cmp-ledger__row"><span className="mono">BK-7B1D6861</span><span className="mono cmp-ledger__op">attempt-01378390…</span></span>
@@ -292,7 +305,8 @@ function CompareSection() {
                 <span className="cmp-ledger__count">2 rows, different operation IDs</span>
               </span>
             </span>
-            <span role="cell" className="span-4 start-9">
+            <span className="span-4 start-9 cmp-ledgers__cell">
+              <span className="cmp-who" aria-hidden="true">Fixed · </span>
               <span className="cmp-ledger" role="img" aria-label="Fixed mode: one row for one booking, BK-33A07CB5, Desk A on 2026-12-21 at 10:00 UTC">
                 <span className="cmp-ledger__row cmp-ledger__row--head"><span>Receipt</span><span>Operation ID</span></span>
                 <span className="cmp-ledger__row"><span className="mono">BK-33A07CB5</span><span className="mono cmp-ledger__op">REQ-BB320048</span></span>
@@ -309,7 +323,7 @@ function CompareSection() {
 
 function TracingSection() {
   return (
-    <section className="section" id="tracing" aria-labelledby="tracing-h">
+    <section className="section g2m" id="tracing" aria-labelledby="tracing-h">
       <div className="wrap">
         <div className="grid grid--top">
           <div className="span-5">
@@ -356,9 +370,8 @@ function FaqSection() {
             <p className="rr-faq-link"><Image src="/assets/icons/github.svg" alt="" width={28} height={28} /><a className="link" href={githubUrl} target="_blank" rel="noreferrer">Read the code</a></p>
           </div>
           <div className="faq span-6 start-7">
-            <div className="faq__item"><h3>Is the retry failure real or staged?</h3><p>Staged by the harness. The rows and spans are real.</p></div>
+            <div className="faq__item"><h3>Is the retry failure real or staged?</h3><p>Staged — the rows and spans are real.</p></div>
             <div className="faq__item"><h3>Do I need an API key?</h3><p>No. A deterministic parser runs the same tool without one.</p></div>
-            <div className="faq__item"><h3>What does Sentry receive for a retry?</h3><p>One trace per request: the agent, two model spans, a span for each write.</p></div>
             <div className="faq__item"><h3>Does the fix cover every retry?</h3><p>No, only the retry inside one request. A second request for the same desk and slot still writes a second row.</p></div>
             <div className="faq__item"><h3>What does a retry run cost?</h3><p>$0 with the default free-tier model.</p></div>
             <div className="faq__item"><h3>Can I deploy it?</h3><p>No — a local demo with no authentication and synthetic data.</p></div>
@@ -382,7 +395,7 @@ export default function Home() {
         <FaqSection />
       </main>
 
-      <footer className="footer footer--statement closing">
+      <footer className="footer footer--statement closing g2m">
         <div className="wrap">
           <div className="closing__cta close--word">
             <div className="section-head--split">
