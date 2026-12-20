@@ -1,0 +1,451 @@
+/* Retry Receipt: page CSS that lives inside visuals, plus the app-frame recipe's own block. */
+
+.mono { font-family: var(--font-mono); font-size: 0.92em; }
+
+/* the dealt close-word in Funnel Display: keep the glyphs inside the clipped line box */
+.close__word { line-height: 1.04; }
+
+/* ---------- hero triptych collage ---------- */
+
+.ly-collage {
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(72% 70% at 18% 4%, color-mix(in oklab, var(--ground-surface) 84%, white), transparent 68%),
+    radial-gradient(70% 76% at 92% 92%, color-mix(in oklab, var(--ground-accent) 30%, var(--ground-bg)), transparent 72%),
+    var(--ground-bg);
+}
+
+/* one primary button height everywhere: the triptych CTA keeps the standard height */
+.hero--triptych .hero__cta .btn { height: var(--btn-h); font-size: var(--t-body); }
+
+.hero-hard-fact {
+  margin-top: var(--s-5);
+  color: var(--ink);
+  font-size: var(--t-body);
+}
+
+.hero-hard-fact strong {
+  font-family: var(--font-display);
+  font-size: 1.3em;
+  letter-spacing: -0.02em;
+}
+
+.ly-piece.rr-pos-a { left: 4%; top: 5%; width: 52%; height: 49%; }
+.ly-piece.rr-pos-b { left: 60%; top: 5%; width: 36%; height: 43%; }
+.ly-piece.rr-pos-c { left: 8%; top: 58%; width: 88%; height: 38%; }
+
+.rr-mini {
+  width: 100%;
+  height: 100%;
+  padding: clamp(12px, 1.4vw, 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ink);
+  font-size: clamp(11px, 0.8vw, 14px);
+  line-height: 1.35;
+}
+
+.rr-mini--panel {
+  background: var(--p-surface);
+  border: 1px solid color-mix(in oklab, var(--ink) 8%, transparent);
+}
+
+.rr-mini-title {
+  color: var(--muted);
+  font-size: 0.78em;
+  font-weight: 600;
+}
+
+.rr-mini-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 0.9fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rr-mini-row--alert { color: #8a342f; }
+
+.rr-mini-dim { color: var(--muted); text-align: right; }
+
+.rr-op-pair {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.rr-op-pair code { font-family: var(--font-mono); font-size: 0.92em; }
+.rr-op-pair--bad code { color: #9b342e; }
+
+.rr-fx-card { isolation: isolate; background: var(--ground-bg); }
+.rr-fx-card .rr-mini { position: relative; z-index: 2; }
+
+.rr-mini--answer { justify-content: center; border-radius: inherit; }
+
+.rr-mini--answer p {
+  font-family: var(--font-display);
+  font-size: clamp(16px, 1.5vw, 24px);
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  max-width: 26ch;
+}
+
+.rr-badge {
+  display: inline-flex;
+  width: max-content;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--ink) 7%, var(--surface));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.rr-badge--warn {
+  background: color-mix(in oklab, #b85b39 17%, var(--surface));
+  color: #7c3325;
+}
+
+@media (max-width: 639px) {
+  .ly-collage { min-height: 230px; margin-block: var(--s-4); }
+  .rr-mini { font-size: 11px; gap: 7px; }
+  .rr-mini-row, .rr-op-pair { padding: 6px 0; }
+  .rr-mini--answer p { font-size: 16px; }
+}
+
+/* ---------- nav menu cards ---------- */
+
+.rr-menu-panel { --p-h: 170px; }
+
+.rr-menu-visual {
+  position: absolute;
+  inset: 18px 18px 0;
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  padding: 14px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: var(--p-surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  box-shadow: 0 10px 24px -14px rgb(0 0 0 / .32);
+}
+
+.rr-menu-visual span {
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--ink) 5%, var(--surface));
+}
+
+.rr-menu-trace span:nth-child(2) { margin-left: 18px; }
+.rr-menu-trace span:nth-child(3) { margin-left: 36px; }
+.rr-menu-ops span:nth-child(2) { color: #9b342e; }
+.rr-menu-ops span:nth-child(4) { color: #236f55; }
+
+/* ground sections keep the layout's screen heights (backgrounds.css reads --g-screen) */
+
+/* ---------- #product: the app-frame recipe's own CSS, verbatim ---------- */
+
+#product .rr-app-head { align-items: start; }
+#product .rr-app-head h2 { margin: 0; }
+#product .rr-app-lead { margin: 0; font-size: var(--t-lead); line-height: 1.5; }
+
+.app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+.app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+.app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+@media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+@media (max-width: 1023px) {
+  .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .app > .app__pane--list { max-height: 252px; }
+  .app > .app__pane--list::after { display: none; }
+  .app .ui-win__side { display: none; }
+  .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+  .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+}
+@media (max-width: 639px) {
+  .app.ui { grid-template-rows: minmax(0, 1fr); }
+  .app > .app__pane--list { display: none; }
+  .app > .app__pane + .app__pane { border-top: 0; }
+}
+
+/* the tool-call chip inside the drawn chat wraps instead of clipping */
+#product .ui-chat__srcs, #product .ui-chat__src { white-space: normal; height: auto; overflow-wrap: anywhere; }
+
+/* the tracing rows' values wrap inside the visual */
+#tracing .rows__value { overflow-wrap: anywhere; }
+
+/* ---------- #trace: the duration waterfall visual ---------- */
+
+.trace-shell { min-height: 0; align-content: start; }
+
+.trace-tree {
+  min-height: 0;
+  overflow: visible;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.trace-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.1fr) minmax(120px, 1.4fr) auto minmax(150px, 0.9fr);
+  gap: 16px;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.trace-name {
+  color: var(--inv-ink, var(--ink));
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.trace-row--strong .trace-name { font-weight: 500; }
+
+.trace-track {
+  position: relative;
+  height: 18px;
+  border-radius: 4px;
+  background: color-mix(in oklab, currentColor 8%, transparent);
+  overflow: hidden;
+}
+
+.trace-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.trace-bar--warn { background: #c98a2e; }
+
+.trace-time {
+  color: var(--accent);
+  text-align: right;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.trace-detail {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: right;
+}
+
+.ground-inverse .trace-detail { color: #b3bcb6; }
+
+.trace-answer {
+  margin-top: 16px;
+  padding: 20px;
+  max-width: 560px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.trace-answer p { margin: 6px 0 0; font-size: 19px; line-height: 1.4; }
+
+@media (max-width: 639px) {
+  .trace-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name time"
+      "track track"
+      "detail detail";
+    row-gap: 2px;
+    min-height: 0;
+    padding: 7px 0;
+  }
+  .trace-name { grid-area: name; }
+  .trace-time { grid-area: time; }
+  .trace-track { grid-area: track; }
+  .trace-detail { grid-area: detail; text-align: left; }
+  .trace-answer { padding: 16px; }
+  .trace-answer p { font-size: 16px; }
+}
+
+/* ---------- #compare: the comparison-table recipe's rows ---------- */
+
+.cmp { min-height: 0; margin-top: var(--s-6); }
+
+.cmp-row:has(.cmp-ledger) { align-items: start; }
+
+.cmp-ledger { min-height: 176px;
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px solid color-mix(in oklab, var(--ink) 10%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
+  font-size: 13px;
+}
+
+.cmp-ledger__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid color-mix(in oklab, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.cmp-ledger__row--dup { color: #8a342f; }
+
+.cmp-ledger__count { color: var(--ink); font-weight: 600; font-size: 12px; }
+
+.cmp-ledger__row--head { color: var(--muted); font-size: 11px; font-weight: 600; padding-bottom: 4px; }
+
+.cmp-ledger__op { font-size: 11px; }
+.cmp-ledger__slot { color: var(--ink); font-size: 12px; padding-bottom: 6px; border-bottom: 1px solid color-mix(in oklab, var(--ink) 8%, transparent); }
+
+.cmp-row {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+}
+
+.cmp-row [role="columnheader"] { font-weight: 600; }
+
+.cmp-feature { font-weight: 500; }
+
+.cmp-who { display: none; font-weight: 600; }
+
+@media (max-width: 1023px) {
+  .cmp-row > span { grid-column: 1 / -1; }
+  .cmp-row { row-gap: 4px; }
+  .cmp-who { display: inline; color: var(--muted); font-weight: 500; }
+}
+
+/* ---------- #tracing: the diagram visual inside its panel ---------- */
+
+.rr-diagram-panel { --p-h: 560px; }
+
+.trace-map {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+  height: 100%;
+  padding: clamp(16px, 2vw, 26px);
+}
+
+.trace-tier {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.trace-tier--outputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.trace-node {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  min-height: 104px;
+  padding: 12px;
+  border: 1px solid color-mix(in oklab, var(--ink) 11%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in oklab, var(--p-surface) 82%, var(--bg));
+  text-align: center;
+  font-size: var(--t-small);
+  font-weight: 500;
+}
+
+.trace-node img {
+  display: block;
+  max-width: min(72%, 108px);
+  max-height: 38px;
+  object-fit: contain;
+}
+
+.trace-node--wide img { max-width: min(86%, 150px); }
+
+.trace-hub {
+  position: relative;
+  display: grid;
+  place-content: center;
+  gap: 10px;
+  min-height: 112px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.trace-hub::before,
+.trace-hub::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 1px;
+  height: 22px;
+  background: color-mix(in oklab, var(--ink) 22%, transparent);
+}
+
+.trace-hub::before { top: -12px; }
+.trace-hub::after { bottom: -12px; }
+
+.trace-hub span {
+  display: block;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  border: 1px solid color-mix(in oklab, var(--ink) 12%, transparent);
+  color: var(--ink);
+}
+
+@media (max-width: 639px) {
+  .rr-diagram-panel { --p-h: 480px; }
+  .trace-map { height: 100%; padding: 14px; }
+  .trace-tier, .trace-tier--outputs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .trace-tier--outputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trace-node { min-height: 78px; padding: 8px; font-size: 11px; }
+  .trace-node img { max-height: 26px; }
+  .trace-hub { min-height: 84px; font-size: 11px; }
+}
+
+.rr-faq-link { display: flex; align-items: center; gap: 10px; }
+
+.cmp-row > .cmp-feature {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+}
+
+#product { --padb: 120px; }
+
+@media (max-width: 639px) {
+  .cmp-row:has([role="columnheader"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

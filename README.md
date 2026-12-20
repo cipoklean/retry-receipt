@@ -20,7 +20,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000/lab](http://localhost:3000/lab) for the walkthrough. The product page at `/` links to it.
 
 No credentials are needed to reproduce the database behavior. Without a SandBase key, a deterministic parser extracts the desk and time and calls the same real tool.
 
@@ -42,15 +42,18 @@ Get the key from [SandBase](https://www.sandbase.ai/). Keep it in `.env.local`; 
 
 The server uses `generateText`, SandBase's OpenAI-compatible chat endpoint, and one `reserveDesk` tool. The selected model is free, so the default estimated cost is `$0` even when token counts are present. Restart the dev server after changing environment variables.
 
+The model is told today's date (UTC), so relative dates such as "tomorrow" resolve. If it replies without calling `reserveDesk`, for example to ask for a missing time, the run returns that reply with `outcome: "no_booking"` and nothing is written.
+
 ### Enable Sentry
 
-Set:
+Copy the DSN from Sentry.io → Settings → Projects → Retry Receipt → Client Keys (DSN), then set:
 
 ```text
-Sentry.io → Settings → Projects → Retry Receipt → Client Keys (DSN)
 SENTRY_DSN=https://...
 NEXT_PUBLIC_SENTRY_DSN=https://...
 ```
+
+`SENTRY_ENVIRONMENT` tags server events and `NEXT_PUBLIC_SENTRY_ENVIRONMENT` tags browser events. Both default to `development`.
 
 The app samples 100% of traces and records model inputs/outputs. Do not use real customer data. For source-map upload during a production build, also set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`.
 
@@ -80,11 +83,11 @@ The trace should show the model call, tool call, token usage, `reserveDesk attem
 npm test
 ```
 
-Four cases cover the no-fault path, duplicate naive retry, stable-ID replay, and a genuinely new request.
+The suite covers the retry harness (no fault, naive duplicate, stable-ID replay, a new request), the agent (today's date in the instructions, a reply without a tool call, several tool calls in one run), the evidence file, and request validation.
 
 ## Evidence capture
 
-Runs append JSON lines to `artifacts/runs.jsonl` unless `RECORD_RUNS=false`. Each row contains the strategy, attempt IDs, booking IDs, latency, token counts, estimated cost, and Sentry trace ID.
+Runs append JSON lines to `artifacts/runs.jsonl` unless `RECORD_RUNS=false`. Each row contains the status (`ok` or `error`), the prompt, the git revision, the strategy, the attempts, the booking IDs this run created, latency, token counts, estimated cost, and Sentry trace ID. Failed runs are recorded too.
 
 The cost estimate uses these defaults, editable in `.env.local`:
 
@@ -98,7 +101,12 @@ They match the free SandBase model. Update them if you switch to a paid model. F
 ## Architecture
 
 ```text
-app/page.tsx                    Single-page demo
+app/(site)/page.tsx             Kit-built product page at /
+app/(site)/layout.tsx           Product page shell (fonts, kit assets)
+app/(lab)/lab/page.tsx          Live retry lab at /lab
+app/(lab)/layout.tsx            Lab shell (no kit scripts)
+app/retry-receipt-demo.tsx      The interactive lab client component
+app/(site)/kit-scripts.tsx             Deferred kit script loader
 app/api/book/route.ts           Starts one agent run
 app/api/bookings/route.ts       Ledger read and reset
 lib/agent.ts                    Model and reserveDesk tool

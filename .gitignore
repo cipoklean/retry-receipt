@@ -43,3 +43,6 @@ next-env.d.ts
 # Sentry
 .sentryclirc
 .env.sentry-build-plugin
+
+# design-taste local decisions
+.taste-skill/
