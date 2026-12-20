@@ -29,13 +29,17 @@ export type Attempt = {
   outcome: "saved" | "existing" | "lost_acknowledgement";
   receiptId?: string;
   bookingId?: string;
+  created: boolean;
 };
+
+export type RunOutcome = "booked" | "no_booking";
 
 export type RunResult = {
   requestId: string;
   traceId: string | null;
   strategy: RetryStrategy;
   faultInjected: boolean;
+  outcome: RunOutcome;
   model: string;
   modelUsed: boolean;
   answer: string;

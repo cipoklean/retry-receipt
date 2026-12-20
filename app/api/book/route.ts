@@ -5,7 +5,7 @@ import { z } from "zod";
 import { runBookingAgent } from "@/lib/agent";
 import { estimateCostUsd, getBookingStore } from "@/lib/runtime";
 import { saveMeasurement } from "@/lib/measurements";
-import type { RunResult } from "@/lib/types";
+import type { Attempt, RunResult } from "@/lib/types";
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(3).max(300),
@@ -14,7 +14,7 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const parsed = requestSchema.safeParse(await request.json());
+  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
     return Response.json(
       { error: "Enter a valid booking request." },
@@ -24,50 +24,37 @@ export async function POST(request: Request) {
 
   const store = getBookingStore();
   const requestId = `REQ-${randomUUID().slice(0, 8).toUpperCase()}`;
-  const existingIds = new Set(store.list().map((booking) => booking.id));
+  const attempts: Attempt[] = [];
   const startedAt = performance.now();
-  let traceId: string | null = null;
 
   Sentry.setConversationId(requestId);
   Sentry.setUser({ id: "demo-desk-operator" });
 
-  try {
-    const agentResult = await Sentry.startSpan(
-      {
-        name: "POST /api/book",
-        op: "http.server",
-        attributes: {
-          "booking.request_id": requestId,
-          "booking.retry_strategy": parsed.data.strategy,
-        },
-      },
-      async (span) => {
-        if (process.env.SENTRY_DSN) {
-          traceId = span.spanContext().traceId;
-        }
+  const traceId = process.env.SENTRY_DSN
+    ? (Sentry.getActiveSpan()?.spanContext().traceId ?? null)
+    : null;
 
-        return runBookingAgent({
-          prompt: parsed.data.prompt,
-          requestId,
-          strategy: parsed.data.strategy,
-          injectLostAcknowledgement: parsed.data.injectLostAcknowledgement,
-          store,
-        });
-      },
-    );
+  try {
+    const agentResult = await runBookingAgent({
+      prompt: parsed.data.prompt,
+      requestId,
+      strategy: parsed.data.strategy,
+      injectLostAcknowledgement: parsed.data.injectLostAcknowledgement,
+      store,
+      attempts,
+    });
     const bookings = store.list();
     const result: RunResult = {
       requestId,
       traceId,
       strategy: parsed.data.strategy,
       faultInjected: parsed.data.injectLostAcknowledgement,
+      outcome: agentResult.outcome,
       model: agentResult.model,
       modelUsed: agentResult.modelUsed,
       answer: agentResult.answer,
-      attempts: agentResult.attempts,
-      bookingsCreated: bookings.filter(
-        (booking) => !existingIds.has(booking.id),
-      ).length,
+      attempts,
+      bookingsCreated: attempts.filter((attempt) => attempt.created).length,
       latencyMs: Math.round(performance.now() - startedAt),
       inputTokens: agentResult.inputTokens,
       outputTokens: agentResult.outputTokens,
@@ -79,14 +66,27 @@ export async function POST(request: Request) {
       bookings,
     };
 
-    saveMeasurement(result);
+    saveMeasurement({ status: "ok", prompt: parsed.data.prompt, ...result });
     return Response.json(result);
   } catch (error) {
     Sentry.captureException(error);
+    const message =
+      error instanceof Error ? error.message : "The booking run failed.";
+    saveMeasurement({
+      status: "error",
+      error: message,
+      prompt: parsed.data.prompt,
+      requestId,
+      traceId,
+      strategy: parsed.data.strategy,
+      faultInjected: parsed.data.injectLostAcknowledgement,
+      latencyMs: Math.round(performance.now() - startedAt),
+      attempts,
+      bookingsCreated: attempts.filter((attempt) => attempt.created).length,
+    });
     return Response.json(
       {
-        error:
-          error instanceof Error ? error.message : "The booking run failed.",
+        error: message,
         requestId,
         traceId,
       },

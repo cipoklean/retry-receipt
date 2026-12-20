@@ -1,10 +1,16 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, stepCountIs, tool } from "ai";
+import { generateText, stepCountIs, tool, type LanguageModel } from "ai";
 import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
 import type { BookingStore } from "./booking-store";
-import type { ReserveInput, RetryStrategy } from "./types";
-import { runWithRetry, type RetryResult } from "./retry";
+import type {
+  Attempt,
+  ReserveInput,
+  ReserveResult,
+  RetryStrategy,
+  RunOutcome,
+} from "./types";
+import { runWithRetry } from "./retry";
 
 export type AgentExecution = {
   prompt: string;
@@ -12,9 +18,14 @@ export type AgentExecution = {
   strategy: RetryStrategy;
   injectLostAcknowledgement: boolean;
   store: BookingStore;
+  attempts: Attempt[];
+  model?: LanguageModel;
+  now?: Date;
 };
 
-export type AgentResult = RetryResult & {
+export type AgentResult = {
+  outcome: RunOutcome;
+  result: ReserveResult | null;
   parsed: ReserveInput;
   answer: string;
   model: string;
@@ -24,14 +35,18 @@ export type AgentResult = RetryResult & {
   totalTokens: number | null;
 };
 
-function deterministicParse(prompt: string): ReserveInput {
+export function buildInstructions(now: Date): string {
+  return `You are a desk-booking agent. Call reserveDesk exactly once for the requested desk and ISO time slot. After a successful tool result, state the receipt, desk, and time in one short sentence. Never invent a receipt. If the desk or the time is missing, ask for it in one short sentence instead of calling the tool. Today's date is ${now.toISOString().slice(0, 10)} (UTC); resolve relative dates such as "today" or "tomorrow" against it and give the slot in UTC.`;
+}
+
+function deterministicParse(prompt: string, now: Date): ReserveInput {
   const desk = prompt.match(/desk\s+([a-z0-9-]+)/i)?.[1]?.toUpperCase() ?? "A";
   const time = prompt.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/)?.[0] ?? "10:00";
   const normalizedTime = time.padStart(5, "0");
 
   let date = prompt.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   if (!date) {
-    const requestedDate = new Date();
+    const requestedDate = new Date(now.getTime());
     if (/tomorrow/i.test(prompt)) {
       requestedDate.setUTCDate(requestedDate.getUTCDate() + 1);
     } else {
@@ -52,6 +67,9 @@ export async function runBookingAgent({
   strategy,
   injectLostAcknowledgement,
   store,
+  attempts,
+  model: injectedModel,
+  now = new Date(),
 }: AgentExecution): Promise<AgentResult> {
   return Sentry.startSpan(
     {
@@ -63,20 +81,22 @@ export async function runBookingAgent({
         "booking.fault_injected": injectLostAcknowledgement,
       },
     },
-    async () => {
-      const parsed = deterministicParse(prompt);
-      let retryResult: RetryResult | null = null;
+    async (span) => {
+      const parsed = deterministicParse(prompt, now);
+      let lastResult: ReserveResult | null = null;
 
       const execute = async (input: ReserveInput) => {
         parsed.desk = input.desk;
         parsed.slot = input.slot;
-        retryResult = await runWithRetry({
+        const retryResult = await runWithRetry({
           requestId,
           input,
           strategy,
           injectLostAcknowledgement,
           store,
+          attempts,
         });
+        lastResult = retryResult.result;
         return {
           receiptId: retryResult.result.receiptId,
           desk: retryResult.result.desk,
@@ -89,24 +109,23 @@ export async function runBookingAgent({
         process.env.OPENAI_MODEL ??
         "deepseek/deepseek-v4.1-flash:free";
       const apiKey = process.env.SANDBASE_API_KEY ?? process.env.OPENAI_API_KEY;
-      const modelUsed = Boolean(apiKey);
+      const baseURL =
+        process.env.SANDBASE_BASE_URL ??
+        process.env.OPENAI_BASE_URL ??
+        "https://api.sandbase.ai/v1";
+      const model =
+        injectedModel ??
+        (apiKey ? createOpenAI({ apiKey, baseURL }).chat(modelName) : null);
+      const modelUsed = model !== null;
       let inputTokens: number | null = null;
       let outputTokens: number | null = null;
       let totalTokens: number | null = null;
       let answer: string;
 
-      if (modelUsed) {
-        const openai = createOpenAI({
-          apiKey,
-          baseURL:
-            process.env.SANDBASE_BASE_URL ??
-            process.env.OPENAI_BASE_URL ??
-            "https://api.sandbase.ai/v1",
-        });
+      if (model) {
         const result = await generateText({
-          model: openai.chat(modelName),
-          instructions:
-            "You are a desk-booking agent. Call reserveDesk exactly once for the requested desk and ISO time slot. After a successful tool result, state the receipt, desk, and time in one short sentence. Never invent a receipt.",
+          model,
+          instructions: buildInstructions(now),
           prompt,
           tools: {
             reserveDesk: tool({
@@ -119,6 +138,7 @@ export async function runBookingAgent({
             }),
           },
           stopWhen: stepCountIs(3),
+          telemetry: { functionId: "desk-booking-agent" },
         });
 
         inputTokens = result.usage.inputTokens ?? null;
@@ -130,16 +150,17 @@ export async function runBookingAgent({
         answer = `Booked ${result.desk} at ${result.slot}. Receipt: ${result.receiptId}.`;
       }
 
-      if (!retryResult) {
-        throw new Error(
-          "The model did not call reserveDesk; no booking was made.",
-        );
+      const outcome: RunOutcome = lastResult ? "booked" : "no_booking";
+      if (!lastResult) {
+        answer =
+          answer.trim() ||
+          "The model gave no answer and did not call reserveDesk.";
       }
-
-      const completed: RetryResult = retryResult;
+      span.setAttributes({ "booking.outcome": outcome });
 
       return {
-        ...completed,
+        outcome,
+        result: lastResult,
         parsed,
         answer,
         model: modelUsed ? modelName : "deterministic-parser",

@@ -16,6 +16,7 @@ export type RetryExecution = {
   strategy: RetryStrategy;
   injectLostAcknowledgement: boolean;
   store: BookingStore;
+  attempts?: Attempt[];
 };
 
 export type RetryResult = {
@@ -37,8 +38,9 @@ export async function runWithRetry({
   strategy,
   injectLostAcknowledgement,
   store,
+  attempts: collector,
 }: RetryExecution): Promise<RetryResult> {
-  const attempts: Attempt[] = [];
+  const attempts = collector ?? [];
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const operationId = operationIdForAttempt(strategy, requestId);
@@ -84,6 +86,7 @@ export async function runWithRetry({
         outcome: result.alreadyExisted ? "existing" : "saved",
         receiptId: result.receiptId,
         bookingId: result.bookingId,
+        created: !result.alreadyExisted,
       });
 
       return { result, attempts };
@@ -101,6 +104,7 @@ export async function runWithRetry({
         outcome: "lost_acknowledgement",
         receiptId: committedResult?.receiptId,
         bookingId: committedResult?.bookingId,
+        created: committedResult ? !committedResult.alreadyExisted : false,
       });
     }
   }
