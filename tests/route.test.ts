@@ -2,10 +2,12 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/book/route";
 import { getBookingStore } from "@/lib/runtime";
 
-function bookingRequest(body: string) {
+function bookingRequest(body: string, ip?: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (ip) headers["x-forwarded-for"] = ip;
   return new Request("http://localhost/api/book", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body,
   });
 }
@@ -24,6 +26,9 @@ describe("POST /api/book", () => {
     vi.stubEnv("RECORD_RUNS", "false");
     vi.stubEnv("SANDBASE_API_KEY", "");
     vi.stubEnv("OPENAI_API_KEY", "");
+    delete (globalThis as Record<string, unknown>).__retryReceiptRunLimiter;
+    vi.stubEnv("RUN_LIMIT_PER_VISITOR", "");
+    vi.stubEnv("RUN_LIMIT_GLOBAL", "");
     getBookingStore().clear();
   });
 
@@ -62,5 +67,39 @@ describe("POST /api/book", () => {
 
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(bodies.map((body) => body.bookingsCreated)).toEqual([2, 2]);
+  });
+});
+
+describe("POST /api/book run limits", () => {
+  beforeEach(() => {
+    vi.stubEnv("BOOKINGS_DB_PATH", ":memory:");
+    vi.stubEnv("RECORD_RUNS", "false");
+    vi.stubEnv("SANDBASE_API_KEY", "");
+    vi.stubEnv("OPENAI_API_KEY", "");
+    vi.stubEnv("RUN_LIMIT_PER_VISITOR", "1");
+    delete (globalThis as Record<string, unknown>).__retryReceiptRunLimiter;
+    getBookingStore().clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("refuses a second run from the same visitor with 429", async () => {
+    const first = await POST(bookingRequest(validBody(), "203.0.113.7"));
+    expect(first.status).toBe(200);
+
+    const second = await POST(bookingRequest(validBody(), "203.0.113.7"));
+    expect(second.status).toBe(429);
+    expect(Number(second.headers.get("Retry-After"))).toBeGreaterThan(0);
+    const body = await second.json();
+    expect(body.error).toMatch(/^Run limit reached for this visitor\. Try again in about \d+ min\.$/);
+
+    const rowsFromFirst = (await first.json()).bookingsCreated;
+    expect(rowsFromFirst).toBe(2);
+    expect(getBookingStore().list()).toHaveLength(2);
+
+    const other = await POST(bookingRequest(validBody(), "203.0.113.8"));
+    expect(other.status).toBe(200);
   });
 });

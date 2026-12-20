@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { runBookingAgent } from "@/lib/agent";
-import { estimateCostUsd, getBookingStore } from "@/lib/runtime";
+import { estimateCostUsd, getBookingStore, getRunLimiter } from "@/lib/runtime";
 import { saveMeasurement } from "@/lib/measurements";
 import type { Attempt, RunResult } from "@/lib/types";
 
@@ -19,6 +19,21 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "Enter a valid booking request." },
       { status: 400 },
+    );
+  }
+
+  const visitorKey =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const limit = getRunLimiter().check(visitorKey);
+  if (!limit.ok) {
+    const minutes = Math.ceil(limit.retryAfterSeconds / 60);
+    const error =
+      limit.scope === "visitor"
+        ? `Run limit reached for this visitor. Try again in about ${minutes} min.`
+        : `The hosted lab has reached its run limit. Try again in about ${minutes} min.`;
+    return Response.json(
+      { error },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
     );
   }
 

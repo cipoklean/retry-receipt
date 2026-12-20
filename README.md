@@ -112,7 +112,8 @@ app/api/bookings/route.ts       Ledger read and reset
 lib/agent.ts                    Model and reserveDesk tool
 lib/retry.ts                    Naive and fixed harness retry
 lib/booking-store.ts            SQLite persistence and Sentry spans
-lib/runtime.ts                  Store lifecycle and cost estimate
+lib/runtime.ts                  Store lifecycle, cost estimate, run limiter
+lib/rate-limit.ts               Sliding-window run limits
 lib/measurements.ts             JSONL measurement capture
 tests/retry.test.ts             Deterministic regression tests
 instrumentation.ts              Sentry server setup
@@ -120,8 +121,10 @@ instrumentation.ts              Sentry server setup
 
 ## Security and limits
 
-- Local demo only; no authentication or real reservation provider.
+- No authentication and no real reservation provider. A public instance should set the run limits below and use synthetic prompts only.
 - Booking data is stored in `data/bookings.db` and ignored by git.
 - Model inputs/outputs are sent to Sentry when configured; use synthetic prompts only.
 - Naive mode is intentionally unsafe and exists only to reproduce the bug.
 - One process-local SQLite store is appropriate for this local demo, not a multi-instance deployment.
+
+Run limits: POST /api/book can be rate-limited for a public instance. RUN_LIMIT_PER_VISITOR caps runs per visitor per RUN_LIMIT_PER_VISITOR_WINDOW_SECONDS (default 600); RUN_LIMIT_GLOBAL caps all runs per RUN_LIMIT_GLOBAL_WINDOW_SECONDS (default 86400). Empty or invalid values turn a limit off. A refused run returns 429 with a Retry-After header and writes nothing.

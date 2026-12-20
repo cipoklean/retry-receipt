@@ -374,7 +374,7 @@ function FaqSection() {
             <div className="faq__item"><h3>Do I need an API key?</h3><p>No. A deterministic parser runs the same tool without one.</p></div>
             <div className="faq__item"><h3>Does the fix cover every retry?</h3><p>No, only the retry inside one request. A second request for the same desk and slot still writes a second row.</p></div>
             <div className="faq__item"><h3>What does a retry run cost?</h3><p>$0 with the default free-tier model.</p></div>
-            <div className="faq__item"><h3>Can I deploy it?</h3><p>No — a local demo with no authentication and synthetic data.</p></div>
+            <div className="faq__item"><h3>Is the lab safe for real data?</h3><p>No — no login, a shared ledger, prompts recorded in Sentry. Use synthetic text.</p></div>
           </div>
         </div>
       </div>
@@ -401,7 +401,7 @@ export default function Home() {
             <div className="section-head--split">
               <div>
                 <h2>Run the agent and count the rows</h2>
-                <p className="t-lead">The lab runs locally; the source is on GitHub.</p>
+                <p className="t-lead">The hosted lab is shared and rate-limited; the source is on GitHub.</p>
               </div>
               <a className="btn btn--primary" href="/lab">Run the agent</a>
             </div>
@@ -410,7 +410,7 @@ export default function Home() {
           <div className="closing__links">
             <div className="grid">
               <div className="span-4 stack-4">
-                <p className="footer__lede">A lab for one retry failure, run locally.</p>
+                <p className="footer__lede">A lab for one retry failure.</p>
                 <p className="t-small">Source on GitHub; built for the DEV Sentry Agent Tracing Challenge, December 2026.</p>
               </div>
               <div className="footer__col span-2">

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { createBookingStore, type BookingStore } from "./booking-store";
+import { createRateLimiter } from "./rate-limit";
 
 const globalForBookings = globalThis as typeof globalThis & {
   __retryReceiptStore?: BookingStore;
@@ -36,4 +37,28 @@ export function estimateCostUsd(
     (inputTokens / 1_000_000) * inputPrice +
     (outputTokens / 1_000_000) * outputPrice
   );
+}
+
+const globalForRunLimiter = globalThis as typeof globalThis & {
+  __retryReceiptRunLimiter?: ReturnType<typeof createRateLimiter>;
+};
+
+function positiveInt(value: string | undefined): number | null {
+  const n = Number(value);
+  return value && Number.isInteger(n) && n > 0 ? n : null;
+}
+
+export function getRunLimiter() {
+  if (!globalForRunLimiter.__retryReceiptRunLimiter) {
+    globalForRunLimiter.__retryReceiptRunLimiter = createRateLimiter({
+      perVisitor: positiveInt(process.env.RUN_LIMIT_PER_VISITOR),
+      perVisitorWindowMs:
+        (positiveInt(process.env.RUN_LIMIT_PER_VISITOR_WINDOW_SECONDS) ?? 600) * 1000,
+      global: positiveInt(process.env.RUN_LIMIT_GLOBAL),
+      globalWindowMs:
+        (positiveInt(process.env.RUN_LIMIT_GLOBAL_WINDOW_SECONDS) ?? 86400) * 1000,
+    });
+  }
+
+  return globalForRunLimiter.__retryReceiptRunLimiter;
 }
