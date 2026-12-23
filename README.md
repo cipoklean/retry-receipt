@@ -2,12 +2,26 @@
 
 A desk-booking agent that shows how a retry writes the same booking twice, and how Sentry traces find it.
 
-> An agent can report one receipt while its tool has written two rows. Latency, tokens and cost look the same either way. Retry Receipt runs that failure on demand, records it in Sentry, and shows which key actually fixes it.
+> An agent can cite one receipt while its tool has written two rows. Latency, tokens and cost look the same either way. Retry Receipt runs that failure on demand, records it in Sentry, and shows which key fixes it.
 
-- **Built for:** the [Sentry Agent Tracing Challenge](https://dev.to/challenges/sentry-2026-12-02)
-- **Live lab:** [retry-receipt.158-180-57-167.sslip.io/lab](https://retry-receipt.158-180-57-167.sslip.io/lab)
-- **Shows:** a lost acknowledgement, three retry identities, one Sentry trace per run
-- **Results:** [`evidence/`](evidence), 40 runs with trace IDs
+- **Try it:** [live lab](https://retry-receipt.158-180-57-167.sslip.io/lab), no login
+- **Watch it:** [82-second demo](https://youtu.be/QL9Ey7THT4I)
+- **Read it:** [the write-up on DEV](https://dev.to/aghazie_david_4dc30f4c9a8/the-agent-cited-one-receipt-the-ledger-had-two-rows-1am0), for the [Sentry Agent Tracing Challenge](https://dev.to/challenges/sentry-2026-12-02)
+- **Check it:** [`evidence/`](evidence), all 40 runs with their trace IDs
+
+**The result.** The same booking, asked for twice in one conversation, with the first acknowledgement dropped each time:
+
+| Key used for the write | Rows after asking once | Rows after asking twice |
+|---|---:|---:|
+| Naive: a new ID per attempt | 2 | **4** |
+| Request ID | 1 | **2** |
+| Intent key: conversation, desk and time | 1 | **1** |
+
+The request ID looks like the fix until the user asks again.
+
+![A naive run in Sentry: one reserveDesk call holds two attempts and two SQLite writes, and booking.rows_for_intent is 2](docs/sentry-naive-trace.png)
+
+*One naive run in Sentry. The single `reserveDesk` call contains two attempts and two SQLite writes. `booking.rows_for_intent` is 2. The two short failed model calls are provider retries.*
 
 ## Why This Matters
 
@@ -34,6 +48,18 @@ A key only covers the scope it was created for. In our runs a request ID stopped
 
 The harness injects the dropped acknowledgement and the single retry. The model does not cause either.
 
+### Finding it in Sentry
+
+After each booking, the harness counts the ledger rows for that conversation, desk and time, and sets the number on the `booking harness` span. One search then lists every run that left a duplicate, whichever key it used:
+
+```text
+booking.rows_for_intent:>1
+```
+
+![The search booking.rows_for_intent > 1 in Sentry, listing the runs that left a duplicate](docs/sentry-rows-for-intent.png)
+
+Each conversation also has its own `gen_ai.conversation.id`, so two requests for the same booking sit side by side in Sentry's Conversations view.
+
 ## Architecture & Capability Mapping
 
 | Module | What it powers |
@@ -49,13 +75,13 @@ The harness injects the dropped acknowledgement and the single retry. The model 
 
 ## Try It in 5 Minutes
 
-Use the [live lab](https://retry-receipt.158-180-57-167.sslip.io/lab), or run it locally (below).
+Use the [live lab](https://retry-receipt.158-180-57-167.sslip.io/lab), which allows 6 runs per visitor every 10 minutes, or [run it locally](#local-development--verification).
 
 1. Keep the prompt and **Lose the first acknowledgement** as they are.
 2. Select **Naive** and run once. The answer cites one receipt; the ledger has two rows.
 3. Select **Fixed** and run twice. The first run writes one row. The second adds another.
 4. Select **Intent**, tick **Answer from the receipt**, and run twice. There is one row and one receipt, with one model call per run.
-5. With Sentry configured, search for the trace ID shown in the lab. `booking.rows_for_intent` on the `booking harness` span is the number of rows for that booking.
+5. On your own instance with Sentry configured, open the trace ID shown in the lab. `booking.rows_for_intent` on the `booking harness` span is the number of rows for that booking.
 
 The ledger shows only your conversation. **Reset** clears it and starts a new one. Changing the identity also starts a new conversation.
 
@@ -81,8 +107,9 @@ Measured on 23 December 2026 on the live server at commit `cd203f8`, calling the
 | Intent key, answer from the receipt | 1 | 1 | 602 | 3.3 s (2.3–11.7) |
 
 - Row counts were identical in all 5 conversations of each setup.
+- Model calls are agent steps. A provider retry inside a step is not counted, but it does appear in the trace.
 - All 40 runs had their own trace ID.
-- 45 automated tests cover the retry identities, database migration, late model failure, the deadline, invalid times and request validation.
+- 51 automated tests cover the retry identities, database migration, conversation-scoped ledgers, late model failure, the deadline, invalid times and request validation.
 - Free-tier latency varies: single runs on 21 December took 22 to 76 seconds.
 
 Recompute the table with `python3 evidence/analyse.py evidence/runs-2026-12-23.jsonl`.
@@ -99,12 +126,15 @@ app/
 lib/                      agent, retry, intent key, ledger, run limits
 tests/                    Vitest suites
 evidence/                 capture script, analysis, raw results
-public/                   styles, images, fonts
+docs/                     Sentry screenshots used in this README
+public/                   styles, scripts, images
 instrumentation.ts        Sentry server setup
 instrumentation-client.ts Sentry browser setup
 ```
 
 ## Local Development & Verification
+
+Needs Node 22.13 or newer in the 22 line, or Node 24 (tested on 24.20).
 
 ```bash
 npm install

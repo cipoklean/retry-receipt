@@ -46,3 +46,6 @@ next-env.d.ts
 
 # design-taste local decisions
 .taste-skill/
+
+# local agent notes
+/AGENTS.md

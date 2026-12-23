@@ -46,7 +46,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <link rel="stylesheet" href="/assets/ui/cards.css" precedence="kit" />
         <link rel="stylesheet" href="/assets/motion/motion.css" precedence="kit" />
         <link rel="stylesheet" href="/assets/backgrounds/backgrounds.css" precedence="kit" />
-        <link rel="stylesheet" href="/assets/icons/icon.css" precedence="kit" />
         <link rel="stylesheet" href="/assets/ui/base.css" precedence="kit" />
         <link rel="stylesheet" href="/assets/ui/window/fragment.css" precedence="kit" />
         <link rel="stylesheet" href="/assets/ui/chat/fragment.css" precedence="kit" />
