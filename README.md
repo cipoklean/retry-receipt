@@ -1,130 +1,132 @@
 # Retry Receipt
 
-A local booking-agent lab for the Sentry Agent Tracing challenge. The agent can report success after a retry while the ledger reveals a duplicate write. Sentry shows where the write, lost acknowledgement, and retry happen; a stable request ID fixes the replay.
+A desk-booking agent that shows how a retry writes the same booking twice, and how Sentry traces find it.
 
-## What this demonstrates
+> An agent can report one receipt while its tool has written two rows. Latency, tokens and cost look the same either way. Retry Receipt runs that failure on demand, records it in Sentry, and shows which key actually fixes it.
 
-1. The harness sends a booking request to the `reserveDesk` tool.
-2. The tool commits a SQLite booking.
-3. A disclosed, controlled fault loses the first acknowledgement.
-4. The harness retries once.
-5. **Naive mode** gives the retry a new operation ID, creating a second booking.
-6. **Fixed mode** reuses the original request ID, returning the original receipt.
+- **Built for:** the [Sentry Agent Tracing Challenge](https://dev.to/challenges/sentry-2026-12-02)
+- **Live lab:** [retry-receipt.158-180-57-167.sslip.io/lab](https://retry-receipt.158-180-57-167.sslip.io/lab)
+- **Shows:** a lost acknowledgement, three retry identities, one Sentry trace per run
+- **Results:** [`evidence/`](evidence), 40 runs with trace IDs
 
-The retry and fault are deliberately harness-controlled, not left to model discretion.
+## Why This Matters
 
-## Quick start
+A caller that gets no response cannot tell whether the write happened. AWS describes this in [Making retries safe with idempotent APIs](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/), and Stripe's [idempotent requests](https://docs.stripe.com/api/idempotent_requests) exist so that a repeated request does not create a second object.
+
+A key only covers the scope it was created for. In our runs a request ID stopped the retry inside one request, and the booking was still duplicated in 5 of 5 conversations where the user asked again.
+
+## How It Works
+
+```text
+ prompt ──> POST /api/book ──> model call 1 ──> reserveDesk
+                                                   │
+                                 attempt 1: commit, acknowledgement dropped
+                                 attempt 2: retry with an operation ID
+                                                   │
+                    naive   new ID per attempt ────┤──> second row
+                    fixed   request ID ────────────┤──> same row, until asked again
+                    intent  conversation+desk+slot ┘──> same row, also when asked again
+                                                   │
+                              model call 2, or answer from the receipt
+                                                   │
+                              count rows for this booking ──> Sentry span
+```
+
+The harness injects the dropped acknowledgement and the single retry. The model does not cause either.
+
+## Architecture & Capability Mapping
+
+| Module | What it powers |
+|---|---|
+| `lib/agent.ts` | Model calls, the `reserveDesk` tool, the run deadline, recovery from the receipt, outcome attributes |
+| `lib/retry.ts` | The injected fault, the retry, and the operation ID for each identity |
+| `lib/intent.ts` | Desk and time normalization, and the intent key |
+| `lib/booking-store.ts` | SQLite ledger, unique operation IDs, rows per intent |
+| `app/api/book/route.ts` | Request validation, run limits, Sentry conversation ID |
+| `lib/measurements.ts` | One JSON line per run in `artifacts/runs.jsonl` |
+| Sentry AI instrumentation | `gen_ai.*` spans for the agent, model calls, tool call and tokens |
+| Sentry custom spans | `booking.harness`, `booking.retry` and `db` spans with `booking.*` attributes |
+
+## Try It in 5 Minutes
+
+Use the [live lab](https://retry-receipt.158-180-57-167.sslip.io/lab), or run it locally (below).
+
+1. Keep the prompt and **Lose the first acknowledgement** as they are.
+2. Select **Naive** and run once. The answer cites one receipt; the ledger has two rows.
+3. Select **Fixed** and run twice. The first run writes one row. The second adds another.
+4. Select **Intent**, tick **Answer from the receipt**, and run twice. There is one row and one receipt, with one model call per run.
+5. With Sentry configured, search for the trace ID shown in the lab. `booking.rows_for_intent` on the `booking harness` span is the number of rows for that booking.
+
+**Reset** clears the ledger and starts a new conversation. Changing the identity also starts a new conversation.
+
+## Safety, Privacy & Guardrails
+
+1. Synthetic data only. Prompts and replies are sent to Sentry and to the model provider.
+2. There is no login. A public instance should set the run limits in `.env.example`; a refused run returns 429 and writes nothing.
+3. Naive mode is unsafe on purpose.
+4. The intent key covers one conversation. It does not stop two people from booking the same desk; that needs a uniqueness rule on desk and time.
+5. A run stops after `RUN_TIMEOUT_SECONDS` (default 120). If the booking was already saved, the run returns its receipt; otherwise it returns 504.
+6. The ledger is one SQLite file for one server process.
+7. No real reservation system is connected.
+
+## Engineering Highlights (Verified)
+
+Measured on 23 December 2026 on the live instance at commit `cd203f8`, with `deepseek/deepseek-v4.1-flash:free`. Each setup had 5 conversations that asked for the same booking twice. All 40 runs completed.
+
+| Setup | Rows after asking twice | Model calls per run | Median tokens | Median latency (range) |
+|---|---:|---:|---:|---:|
+| Naive | 4 | 2 | 1,246 | 7.4 s (4.0–13.5) |
+| Request ID | 2 | 2 | 1,238 | 5.7 s (3.9–9.2) |
+| Intent key | 1 | 2 | 1,248 | 6.5 s (3.9–10.1) |
+| Intent key, answer from the receipt | 1 | 1 | 602 | 3.3 s (2.3–11.7) |
+
+- Row counts were identical in all 5 conversations of each setup.
+- All 40 runs had their own trace ID.
+- 45 automated tests cover the retry identities, database migration, late model failure, the deadline, invalid times and request validation.
+- Free-tier latency varies: single runs on 21 December took 22 to 76 seconds.
+
+Recompute the table with `python3 evidence/analyse.py evidence/runs-2026-12-23.jsonl`.
+
+## Repository Structure
+
+```text
+app/
+  (site)/                 product page at /
+  (lab)/lab/              live lab at /lab
+  api/book/               runs the agent
+  api/bookings/           reads and resets the ledger
+  retry-receipt-demo.tsx  lab client component
+lib/                      agent, retry, intent key, ledger, run limits
+tests/                    Vitest suites
+evidence/                 capture script, analysis, raw results
+public/                   styles, images, fonts
+instrumentation.ts        Sentry server setup
+instrumentation-client.ts Sentry browser setup
+```
+
+## Local Development & Verification
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:3000/lab
 ```
 
-Open [http://localhost:3000/lab](http://localhost:3000/lab) for the walkthrough. The product page at `/` links to it.
-
-No credentials are needed to reproduce the database behavior. Without a SandBase key, a deterministic parser extracts the desk and time and calls the same real tool.
-
-### Enable the SandBase model run
+No keys are needed: without one, a small parser replaces the model and calls the same tool. For the real model and Sentry, copy the example file and fill in `SANDBASE_API_KEY`, `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN`:
 
 ```bash
 cp .env.example .env.local
 ```
 
-Set:
-
-```text
-SANDBASE_API_KEY=...
-SANDBASE_BASE_URL=https://api.sandbase.ai/v1
-SANDBASE_MODEL=deepseek/deepseek-v4.1-flash:free
-```
-
-Get the key from [SandBase](https://www.sandbase.ai/). Keep it in `.env.local`; the file is ignored by git.
-
-The server uses `generateText`, SandBase's OpenAI-compatible chat endpoint, and one `reserveDesk` tool. The selected model is free, so the default estimated cost is `$0` even when token counts are present. Restart the dev server after changing environment variables.
-
-The model is told today's date (UTC), so relative dates such as "tomorrow" resolve. If it replies without calling `reserveDesk`, for example to ask for a missing time, the run returns that reply with `outcome: "no_booking"` and nothing is written.
-
-### Enable Sentry
-
-Copy the DSN from Sentry.io → Settings → Projects → Retry Receipt → Client Keys (DSN), then set:
-
-```text
-SENTRY_DSN=https://...
-NEXT_PUBLIC_SENTRY_DSN=https://...
-```
-
-`SENTRY_ENVIRONMENT` tags server events and `NEXT_PUBLIC_SENTRY_ENVIRONMENT` tags browser events. Both default to `development`.
-
-The app samples 100% of traces and records model inputs/outputs. Do not use real customer data. For source-map upload during a production build, also set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`.
-
-## Reproduce the bug
-
-1. Click **Reset**.
-2. Select **Naive · new ID**.
-3. Keep **Lose the first acknowledgement** checked.
-4. Click **Run agent**.
-5. Read the answer, then compare it with the ledger: two rows were saved.
-6. Open the Sentry trace for the request.
-
-The trace should show the model call, tool call, token usage, `reserveDesk attempt 1`, `reserveDesk attempt 2`, the committed booking, and the lost acknowledgement.
-
-## Replay the fix
-
-1. Click **Reset**.
-2. Select **Fixed · same ID**.
-3. Keep the same prompt and the same fault.
-4. Click **Run agent**.
-5. Confirm the ledger has one row and attempt two reports `existing`.
-6. Run again after resetting with a genuinely new request to confirm the fix does not block legitimate bookings.
-
-## Tests
+Checks:
 
 ```bash
 npm test
+npm run lint
+npx next typegen && npx tsc --noEmit
+npm run build
+npm start
 ```
 
-The suite covers the retry harness (no fault, naive duplicate, stable-ID replay, a new request), the agent (today's date in the instructions, a reply without a tool call, several tool calls in one run), the evidence file, and request validation.
+## Disclaimer
 
-## Evidence capture
-
-Runs append JSON lines to `artifacts/runs.jsonl` unless `RECORD_RUNS=false`. Each row contains the status (`ok` or `error`), the prompt, the git revision, the strategy, the attempts, the booking IDs this run created, latency, token counts, estimated cost, and Sentry trace ID. Failed runs are recorded too.
-
-The cost estimate uses these defaults, editable in `.env.local`:
-
-```text
-MODEL_INPUT_PRICE_PER_MILLION=0
-MODEL_OUTPUT_PRICE_PER_MILLION=0
-```
-
-They match the free SandBase model. Update them if you switch to a paid model. For matched evidence, reset the ledger and run each strategy five times with the same prompt, model, settings, and fault state.
-
-## Architecture
-
-```text
-app/(site)/page.tsx             Kit-built product page at /
-app/(site)/layout.tsx           Product page shell (fonts, kit assets)
-app/(lab)/lab/page.tsx          Live retry lab at /lab
-app/(lab)/layout.tsx            Lab shell (no kit scripts)
-app/retry-receipt-demo.tsx      The interactive lab client component
-app/(site)/kit-scripts.tsx             Deferred kit script loader
-app/api/book/route.ts           Starts one agent run
-app/api/bookings/route.ts       Ledger read and reset
-lib/agent.ts                    Model and reserveDesk tool
-lib/retry.ts                    Naive and fixed harness retry
-lib/booking-store.ts            SQLite persistence and Sentry spans
-lib/runtime.ts                  Store lifecycle, cost estimate, run limiter
-lib/rate-limit.ts               Sliding-window run limits
-lib/measurements.ts             JSONL measurement capture
-tests/retry.test.ts             Deterministic regression tests
-instrumentation.ts              Sentry server setup
-```
-
-## Security and limits
-
-- No authentication and no real reservation provider. A public instance should set the run limits below and use synthetic prompts only.
-- Booking data is stored in `data/bookings.db` and ignored by git.
-- Model inputs/outputs are sent to Sentry when configured; use synthetic prompts only.
-- Naive mode is intentionally unsafe and exists only to reproduce the bug.
-- One process-local SQLite store is appropriate for this local demo, not a multi-instance deployment.
-
-Run limits: POST /api/book can be rate-limited for a public instance. RUN_LIMIT_PER_VISITOR caps runs per visitor per RUN_LIMIT_PER_VISITOR_WINDOW_SECONDS (default 600); RUN_LIMIT_GLOBAL caps all runs per RUN_LIMIT_GLOBAL_WINDOW_SECONDS (default 86400). Empty or invalid values turn a limit off. A refused run returns 429 with a Retry-After header and writes nothing.
+This is a contest demo, not a booking product. The fault is injected in every run, so the results do not estimate how often acknowledgements are lost in production.
