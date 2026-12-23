@@ -55,6 +55,8 @@ function toolResult(
   };
 }
 
+const CONV = "CONV-0123456789ABCDEF";
+
 async function runAgent(
   store: BookingStore,
   attempts: Attempt[],
@@ -65,6 +67,7 @@ async function runAgent(
   return runBookingAgent({
     prompt: "Book Desk A on 2027-01-15 at 10:00",
     requestId: `REQ-${crypto.randomUUID().slice(0, 8)}`,
+    conversationId: CONV,
     strategy,
     injectLostAcknowledgement: true,
     store,
@@ -114,7 +117,7 @@ describe("booking agent", () => {
     expect(result.outcome).toBe("no_booking");
     expect(result.answer).toBe("Which date should I use?");
     expect(attempts).toEqual([]);
-    expect(store.list()).toEqual([]);
+    expect(store.list(CONV)).toEqual([]);
     expect(result.modelUsed).toBe(true);
     expect(result.inputTokens).toBe(10);
     expect(result.outputTokens).toBe(5);
@@ -138,7 +141,7 @@ describe("booking agent", () => {
       "saved",
     ]);
     expect(attempts.map((attempt) => attempt.created)).toEqual([true, true]);
-    expect(store.list()).toHaveLength(2);
+    expect(store.list(CONV)).toHaveLength(2);
     expect(result.inputTokens).toBe(50);
     expect(result.outputTokens).toBe(10);
     expect(result.totalTokens).toBe(60);
@@ -168,12 +171,12 @@ describe("booking agent", () => {
     const naive = await doubleToolRun("naive");
     expect(naive.attempts).toHaveLength(4);
     expect(naive.attempts.filter((attempt) => attempt.created)).toHaveLength(4);
-    expect(store.list()).toHaveLength(4);
+    expect(store.list(CONV)).toHaveLength(4);
 
-    store.clear();
+    store.clear(CONV);
     const fixed = await doubleToolRun("fixed");
     expect(fixed.attempts.filter((attempt) => attempt.created)).toHaveLength(1);
-    expect(store.list()).toHaveLength(1);
+    expect(store.list(CONV)).toHaveLength(1);
   });
 
   it("uses the deterministic parser with the supplied date when no model exists", async () => {
@@ -184,6 +187,7 @@ describe("booking agent", () => {
     const result = await runBookingAgent({
       prompt: "Book Desk A tomorrow at 10:00",
       requestId: "REQ-DETERMINISTIC",
+      conversationId: CONV,
       strategy: "fixed",
       injectLostAcknowledgement: false,
       store,
@@ -197,7 +201,7 @@ describe("booking agent", () => {
     expect(result.inputTokens).toBeNull();
     expect(result.outputTokens).toBeNull();
     expect(result.totalTokens).toBeNull();
-    expect(store.list()[0].slot).toBe("2027-03-05T10:00:00Z");
+    expect(store.list(CONV)[0].slot).toBe("2027-03-05T10:00:00Z");
   });
 });
 
@@ -226,7 +230,7 @@ describe("reply from the receipt and recovery", () => {
 
     expect(model.doGenerateCalls).toHaveLength(1);
     expect(result.outcome).toBe("booked");
-    const receiptId = store.list()[0].receiptId;
+    const receiptId = store.list(CONV)[0].receiptId;
     expect(result.answer).toBe(`Booked Desk A at ${slot}. Receipt: ${receiptId}.`);
     expect(result.answerSource).toBe("receipt");
     expect(result.modelCalls).toBe(1);
@@ -272,10 +276,12 @@ describe("reply from the receipt and recovery", () => {
     expect(result.outcome).toBe("booked");
     expect(result.answerSource).toBe("receipt");
     expect(result.rowsForIntent).toBe(1);
-    expect(result.modelCalls).toBeNull();
-    expect(result.inputTokens).toBeNull();
-    expect(store.list()).toHaveLength(1);
-    expect(result.answer).toContain(store.list()[0].receiptId);
+    expect(result.modelCalls).toBe(1);
+    expect(result.inputTokens).toBe(20);
+    expect(result.outputTokens).toBe(7);
+    expect(result.totalTokens).toBe(27);
+    expect(store.list(CONV)).toHaveLength(1);
+    expect(result.answer).toContain(store.list(CONV)[0].receiptId);
   });
 
   it("rejects when the model throws before any booking", async () => {
@@ -285,7 +291,7 @@ describe("reply from the receipt and recovery", () => {
     });
 
     await expect(runAgent(store, attempts, model)).rejects.toThrow("provider exploded");
-    expect(store.list()).toEqual([]);
+    expect(store.list(CONV)).toEqual([]);
   });
 
   it("recovers within the run when the first slot is invalid", async () => {
@@ -314,8 +320,8 @@ describe("reply from the receipt and recovery", () => {
     const result = await runAgent(store, attempts, model, "fixed", { replyFrom: "receipt" });
 
     expect(result.outcome).toBe("booked");
-    expect(store.list()).toHaveLength(1);
-    expect(store.list()[0].slot).toBe(slot);
+    expect(store.list(CONV)).toHaveLength(1);
+    expect(store.list(CONV)[0].slot).toBe(slot);
     expect(result.answerSource).toBe("receipt");
   });
 
@@ -331,6 +337,42 @@ describe("reply from the receipt and recovery", () => {
     await expect(
       runAgent(store, attempts, model, "fixed", { timeoutMs: 500 }),
     ).rejects.toThrow("The model did not finish within 1 s. Nothing was booked.");
-    expect(store.list()).toEqual([]);
+    expect(store.list(CONV)).toEqual([]);
+  });
+});
+
+describe("deterministic parser dates", () => {
+  let store: BookingStore;
+
+  beforeEach(() => {
+    store = createBookingStore(":memory:");
+    vi.stubEnv("SANDBASE_API_KEY", "");
+    vi.stubEnv("OPENAI_API_KEY", "");
+  });
+
+  afterEach(() => {
+    store.close();
+    vi.unstubAllEnvs();
+  });
+
+  async function parseDate(prompt: string) {
+    const attempts: Attempt[] = [];
+    await runBookingAgent({
+      prompt,
+      requestId: `REQ-${crypto.randomUUID().slice(0, 8)}`,
+      conversationId: CONV,
+      strategy: "fixed",
+      injectLostAcknowledgement: false,
+      store,
+      attempts,
+      now,
+    });
+    return store.list(CONV).at(-1)?.slot;
+  }
+
+  it("books today for today, tomorrow for tomorrow and by default", async () => {
+    expect(await parseDate("Book Desk A today at 10:00")).toBe("2027-03-04T10:00:00Z");
+    expect(await parseDate("Book Desk A tomorrow at 10:00")).toBe("2027-03-05T10:00:00Z");
+    expect(await parseDate("Book Desk A at 10:00")).toBe("2027-03-05T10:00:00Z");
   });
 });

@@ -48,9 +48,9 @@ function Header() {
                     <span>invoke_agent</span><span>execute_tool</span><span>sqlite write</span>
                   </div>
                 </MenuCard>
-                <MenuCard href="#compare" title="Retry identity" line="New ID against reused request ID">
+                <MenuCard href="#compare" title="Retry identity" line="New ID, request ID or intent key">
                   <div className="rr-menu-visual rr-menu-ops" aria-hidden="true">
-                    <span>new ID</span><span>another ID</span><span>request ID</span><span>request ID</span>
+                    <span>new ID</span><span>request ID</span><span>intent key</span>
                   </div>
                 </MenuCard>
               </div>
@@ -77,34 +77,45 @@ function Hero() {
         <div className="hero-text hero__grid grid">
           <div className="hero__text span-3">
             <h1>AI retry lab for developers</h1>
-            <p className="hero__lead">Run a desk-booking agent whose retry can write two SQLite rows while its answer cites one receipt; the fixed run reuses the request ID.</p>
-            <p className="hero-hard-fact"><strong>2 rows</strong> in the ledger · <strong>1 receipt</strong> in the answer</p>
+            <p className="hero__lead">An agent cites one receipt while its retry writes two rows. A request ID fixes that until the user asks again; an intent key holds both times.</p>
+            <p className="hero-hard-fact"><strong>4 rows</strong> in the ledger · <strong>1 receipt</strong> in the answer</p>
             <p className="rr-faq-link"><Image src="/assets/icons/github.svg" alt="" width={28} height={28} /><a className="link" href={githubUrl} target="_blank" rel="noreferrer">Read the code</a></p>
           </div>
-          <div className="ly-collage span-6 start-4" role="img" aria-label="Duplicate booking rows, retry operation IDs and the agent answer">
+          <div className="ly-collage span-6 start-4" role="img" aria-label="Four naive ledger rows for one booking asked twice, the row counts per retry identity, and the agent answer citing one receipt">
             <div className="ly-collage__set">
               <div className="ly-piece rr-pos-a rr-mini rr-mini--panel">
-                <div className="rr-mini-title">SQLite ledger</div>
+                <div className="rr-mini-title">SQLite ledger · naive, asked twice</div>
                 <div className="rr-mini-row">
-                  <span className="mono">BK-7B1D6861</span>
+                  <span className="mono">BK-1B148E9C</span>
                   <span>Desk A</span>
-                  <span className="mono rr-mini-dim">21 Dec 10:00</span>
+                  <span className="mono rr-mini-dim">28 Dec 10:00</span>
                 </div>
                 <div className="rr-mini-row rr-mini-row--alert">
-                  <span className="mono">BK-9D9D8F95</span>
+                  <span className="mono">BK-ACBE423B</span>
                   <span>Desk A</span>
-                  <span className="mono rr-mini-dim">21 Dec 10:00</span>
+                  <span className="mono rr-mini-dim">28 Dec 10:00</span>
+                </div>
+                <div className="rr-mini-row rr-mini-row--alert">
+                  <span className="mono">BK-9AA8655C</span>
+                  <span>Desk A</span>
+                  <span className="mono rr-mini-dim">28 Dec 10:00</span>
+                </div>
+                <div className="rr-mini-row rr-mini-row--alert">
+                  <span className="mono">BK-9594725B</span>
+                  <span>Desk A</span>
+                  <span className="mono rr-mini-dim">28 Dec 10:00</span>
                 </div>
               </div>
               <div className="ly-piece rr-pos-b rr-mini rr-mini--panel">
-                <div className="rr-mini-title">Operation IDs</div>
-                <div className="rr-op-pair"><span>attempt 1</span><code>new ID</code></div>
-                <div className="rr-op-pair rr-op-pair--bad"><span>attempt 2</span><code>another ID</code></div>
+                <div className="rr-mini-title">Rows after asking twice</div>
+                <div className="rr-op-pair rr-op-pair--bad"><span>New ID</span><code>4</code></div>
+                <div className="rr-op-pair rr-op-pair--bad"><span>Request ID</span><code>2</code></div>
+                <div className="rr-op-pair"><span>Intent key</span><code>1</code></div>
               </div>
               <div className="ly-piece rr-pos-c rr-fx-card" data-fx="fluted-glass" data-fx-seed="retry-hero-a" data-fx-params='{"ribWidth":38,"distortion":0.24,"highlight":0.08,"shadow":0.08,"calm":0.75,"clear":0.22,"speed":0.02}'>
                 <div className="rr-mini rr-mini--answer">
                   <div className="rr-mini-title">Agent answer</div>
-                  <p>“Receipt BK-9D9D8F95: Desk A booked for 2026-12-21T10:00:00Z.”</p>
+                  <p>“Booked: receipt BK-9594725B for Desk A on 2026-12-28 at 10:00 UTC.”</p>
                   <span className="rr-badge rr-badge--warn">One receipt cited</span>
                 </div>
               </div>
@@ -232,7 +243,7 @@ function TraceSection() {
         <div className="rr-g1">
           <div className="section-head">
             <h2 id="trace-h">The retry trace</h2>
-            <p className="t-lead">One naive run, fault on, 20 December 2026. A single run on a free tier.</p>
+            <p className="t-lead">One naive run, fault on, 20 December 2026. It was a slow one: the median of ten naive runs on 23 December was 7.4 s.</p>
           </div>
           <div className="trace-shell">
             <ol className="trace-tree" aria-label="Real Sentry span tree for the naive run, first spans">
@@ -264,10 +275,11 @@ function TraceSection() {
 }
 
 function CompareSection() {
-  const rows: Array<{ feature: string; naive: string; fixed: string }> = [
-    { feature: "Retry operation ID", naive: "A new ID", fixed: "The request ID" },
-    { feature: "Second write", naive: "Commits a second row", fixed: "Returns existing" },
-    { feature: "Receipt the answer cites", naive: "BK-9D9D8F95, the second", fixed: "BK-33A07CB5, the first" },
+  const rows: Array<{ feature: string; naive: string; fixed: string; intent: string }> = [
+    { feature: "Operation ID", naive: "New for each attempt", fixed: "The request ID", intent: "Hash of conversation, desk and time" },
+    { feature: "Rows after asking once", naive: "2", fixed: "1", intent: "1" },
+    { feature: "Rows after asking twice", naive: "4", fixed: "2", intent: "1" },
+    { feature: "Median tokens per run", naive: "1,246", fixed: "1,238", intent: "1,248" },
   ];
   return (
     <section className="section g2m" id="compare" aria-labelledby="compare-h">
@@ -275,43 +287,57 @@ function CompareSection() {
         <div className="rr-g1">
         <div className="section-head">
           <h2 id="compare-h">Retry identity compared</h2>
-          <p className="t-lead">Naive mode gives the retry a new operation ID, so the second insert commits. Fixed mode reuses the request ID; the UNIQUE constraint returns the first booking. Both modes make two model calls.</p>
+          <p className="t-lead">Each setup got the same booking request twice, in five conversations. A new ID per attempt fails at once. A request ID fails when the user asks again. The intent key holds.</p>
         </div>
-        <div role="table" aria-label="Naive and fixed retry identity compared" className="cmp">
+        <div role="table" aria-label="Naive, fixed and intent retry identity compared" className="cmp">
           <div role="row" className="cmp-row grid">
-            <span role="columnheader" className="span-4 cmp-feature">One booking request</span>
-            <span role="columnheader" className="span-4 start-5">Naive · new ID</span>
-            <span role="columnheader" className="span-4 start-9">Fixed · same ID</span>
+            <span role="columnheader" className="span-3 cmp-feature">Same booking, asked twice</span>
+            <span role="columnheader" className="span-3 start-4">Naive · new ID</span>
+            <span role="columnheader" className="span-3 start-7">Fixed · request ID</span>
+            <span role="columnheader" className="span-3 start-10">Intent · booking key</span>
           </div>
           {rows.map((row) => (
             <div role="row" className="cmp-row grid" key={row.feature}>
-              <span role="rowheader" className="span-4 cmp-feature">{row.feature}</span>
-              <span role="cell" className="span-4 start-5"><span className="cmp-who" aria-hidden="true">Naive · </span>{row.naive}</span>
-              <span role="cell" className="span-4 start-9"><span className="cmp-who" aria-hidden="true">Fixed · </span>{row.fixed}</span>
+              <span role="rowheader" className="span-3 cmp-feature">{row.feature}</span>
+              <span role="cell" className="span-3 start-4"><span className="cmp-who" aria-hidden="true">Naive · </span>{row.naive}</span>
+              <span role="cell" className="span-3 start-7"><span className="cmp-who" aria-hidden="true">Fixed · </span>{row.fixed}</span>
+              <span role="cell" className="span-3 start-10"><span className="cmp-who" aria-hidden="true">Intent · </span>{row.intent}</span>
             </div>
           ))}
         </div>
         </div>
         <div className="rr-g2">
           <div className="cmp-row cmp-ledgers grid">
-            <span className="span-4 cmp-feature">Rows in the ledger</span>
-            <span className="span-4 start-5 cmp-ledgers__cell">
+            <span className="span-3 cmp-feature">Rows in the ledger</span>
+            <span className="span-3 start-4 cmp-ledgers__cell">
               <span className="cmp-who" aria-hidden="true">Naive · </span>
-              <span className="cmp-ledger" role="img" aria-label="Naive mode: two rows for one booking, BK-7B1D6861 and BK-9D9D8F95, both Desk A on 2026-12-21 at 10:00 UTC">
+              <span className="cmp-ledger" role="img" aria-label="Naive mode: four rows for one booking, BK-1B148E9C, BK-ACBE423B, BK-9AA8655C and BK-9594725B, all Desk A on 2026-12-28 at 10:00 UTC">
                 <span className="cmp-ledger__row cmp-ledger__row--head"><span>Receipt</span><span>Operation ID</span></span>
-                <span className="cmp-ledger__row"><span className="mono">BK-7B1D6861</span><span className="mono cmp-ledger__op">attempt-01378390…</span></span>
-                <span className="cmp-ledger__row cmp-ledger__row--dup"><span className="mono">BK-9D9D8F95</span><span className="mono cmp-ledger__op">attempt-24c7f0ca…</span></span>
-                <span className="cmp-ledger__slot">both Desk A · 2026-12-21T10:00:00Z</span>
-                <span className="cmp-ledger__count">2 rows, different operation IDs</span>
+                <span className="cmp-ledger__row"><span className="mono">BK-1B148E9C</span><span className="mono cmp-ledger__op">attempt-766c3520…</span></span>
+                <span className="cmp-ledger__row cmp-ledger__row--dup"><span className="mono">BK-ACBE423B</span><span className="mono cmp-ledger__op">attempt-31e0c272…</span></span>
+                <span className="cmp-ledger__row cmp-ledger__row--dup"><span className="mono">BK-9AA8655C</span><span className="mono cmp-ledger__op">attempt-f8f52bdc…</span></span>
+                <span className="cmp-ledger__row cmp-ledger__row--dup"><span className="mono">BK-9594725B</span><span className="mono cmp-ledger__op">attempt-d80c22b1…</span></span>
+                <span className="cmp-ledger__slot">Desk A · 2026-12-28T10:00:00Z</span>
+                <span className="cmp-ledger__count">4 rows for one booking</span>
               </span>
             </span>
-            <span className="span-4 start-9 cmp-ledgers__cell">
+            <span className="span-3 start-7 cmp-ledgers__cell">
               <span className="cmp-who" aria-hidden="true">Fixed · </span>
-              <span className="cmp-ledger" role="img" aria-label="Fixed mode: one row for one booking, BK-33A07CB5, Desk A on 2026-12-21 at 10:00 UTC">
+              <span className="cmp-ledger" role="img" aria-label="Fixed mode: two rows for one booking, BK-257A37E0 and BK-64E938F4, both Desk A on 2026-12-28 at 10:00 UTC">
                 <span className="cmp-ledger__row cmp-ledger__row--head"><span>Receipt</span><span>Operation ID</span></span>
-                <span className="cmp-ledger__row"><span className="mono">BK-33A07CB5</span><span className="mono cmp-ledger__op">REQ-BB320048</span></span>
-                <span className="cmp-ledger__slot">Desk A · 2026-12-21T10:00:00Z</span>
-                <span className="cmp-ledger__count">1 row — the retry returned it</span>
+                <span className="cmp-ledger__row"><span className="mono">BK-257A37E0</span><span className="mono cmp-ledger__op">REQ-50B74490</span></span>
+                <span className="cmp-ledger__row cmp-ledger__row--dup"><span className="mono">BK-64E938F4</span><span className="mono cmp-ledger__op">REQ-DCF793C4</span></span>
+                <span className="cmp-ledger__slot">Desk A · 2026-12-28T10:00:00Z</span>
+                <span className="cmp-ledger__count">2 rows for one booking</span>
+              </span>
+            </span>
+            <span className="span-3 start-10 cmp-ledgers__cell">
+              <span className="cmp-who" aria-hidden="true">Intent · </span>
+              <span className="cmp-ledger" role="img" aria-label="Intent mode: one row for one booking, BK-CFB871A6, Desk A on 2026-12-28 at 10:00 UTC, returned both times">
+                <span className="cmp-ledger__row cmp-ledger__row--head"><span>Receipt</span><span>Operation ID</span></span>
+                <span className="cmp-ledger__row"><span className="mono">BK-CFB871A6</span><span className="mono cmp-ledger__op">INT-1D60A203712B</span></span>
+                <span className="cmp-ledger__slot">Desk A · 2026-12-28T10:00:00Z</span>
+                <span className="cmp-ledger__count">1 row, returned both times</span>
               </span>
             </span>
           </div>
@@ -328,12 +354,12 @@ function TracingSection() {
         <div className="grid grid--top">
           <div className="span-5">
             <h2 id="tracing-h">Sentry retry tracing</h2>
-            <p>Agent Tracing records the agent, both model calls, the tool execution, every retry attempt and each SQLite write, with request and operation IDs as span attributes.</p>
+            <p>Agent Tracing records the agent, every model call, the tool execution, every retry attempt and each SQLite write, with request and operation IDs as span attributes.</p>
             <ul className="rows rr-trace-attrs">
-              <li><span className="rows__name mono">booking.request_id</span><span className="rows__value">one per request</span></li>
+              <li><span className="rows__name mono">booking.rows_for_intent</span><span className="rows__value">rows for this conversation, desk and time</span></li>
               <li><span className="rows__name mono">booking.operation_id</span><span className="rows__value">retry identity</span></li>
               <li><span className="rows__name mono">booking.result</span><span className="rows__value">saved · existing · lost_acknowledgement</span></li>
-              <li><span className="rows__name mono">booking.outcome</span><span className="rows__value">booked · no_booking</span></li>
+              <li><span className="rows__name mono">booking.request_id</span><span className="rows__value">one per request</span></li>
             </ul>
             <p className="t-small">Inputs and outputs are recorded, so use synthetic prompts only. Every run is appended to artifacts/runs.jsonl with its tokens, latency and trace ID.</p>
           </div>
@@ -372,9 +398,9 @@ function FaqSection() {
           <div className="faq span-6 start-7">
             <div className="faq__item"><h3>Is the retry failure real or staged?</h3><p>Staged — the rows and spans are real.</p></div>
             <div className="faq__item"><h3>Do I need an API key?</h3><p>No. A deterministic parser runs the same tool without one.</p></div>
-            <div className="faq__item"><h3>Does the fix cover every retry?</h3><p>Not alone. The request ID covers the retry inside one request; the lab’s intent mode also covers asking again.</p></div>
+            <div className="faq__item"><h3>Does the fix cover every retry?</h3><p>A request ID covers the retry inside one request. An intent key also covers asking again in the same conversation. Neither stops two people booking the same desk.</p></div>
             <div className="faq__item"><h3>What does a retry run cost?</h3><p>$0 with the default free-tier model.</p></div>
-            <div className="faq__item"><h3>Is the lab safe for real data?</h3><p>No — no login, a shared ledger, prompts recorded in Sentry. Use synthetic text.</p></div>
+            <div className="faq__item"><h3>Is the lab safe for real data?</h3><p>No. There is no login and prompts are recorded in Sentry. Use synthetic text.</p></div>
           </div>
         </div>
       </div>
@@ -401,7 +427,7 @@ export default function Home() {
             <div className="section-head--split">
               <div>
                 <h2>Run the agent and count the rows</h2>
-                <p className="t-lead">The hosted lab is shared and rate-limited; the source is on GitHub.</p>
+                <p className="t-lead">The hosted lab limits runs per visitor; the source is on GitHub.</p>
               </div>
               <a className="btn btn--primary" href="/lab">Run the agent</a>
             </div>

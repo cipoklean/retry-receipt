@@ -3,6 +3,7 @@ import { performance } from "node:perf_hooks";
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
 import { RunDeadlineError, runBookingAgent } from "@/lib/agent";
+import { conversationIdSchema } from "@/lib/intent";
 import { estimateCostUsd, getBookingStore, getRunLimiter, positiveInt } from "@/lib/runtime";
 import { saveMeasurement } from "@/lib/measurements";
 import type { Attempt, RunResult } from "@/lib/types";
@@ -11,10 +12,7 @@ const requestSchema = z.object({
   prompt: z.string().trim().min(3).max(300),
   strategy: z.enum(["naive", "fixed", "intent"]).default("fixed"),
   replyFrom: z.enum(["model", "receipt"]).default("model"),
-  conversationId: z
-    .string()
-    .regex(/^CONV-[0-9A-F]{16}$/)
-    .optional(),
+  conversationId: conversationIdSchema.optional(),
   injectLostAcknowledgement: z.boolean().default(true),
 });
 
@@ -69,7 +67,7 @@ export async function POST(request: Request) {
       store,
       attempts,
     });
-    const bookings = store.list();
+    const bookings = store.list(conversationId);
     const result: RunResult = {
       requestId,
       conversationId,
@@ -128,9 +126,4 @@ export async function POST(request: Request) {
       { status: error instanceof RunDeadlineError ? 504 : 500 },
     );
   }
-}
-
-export async function DELETE() {
-  getBookingStore().clear();
-  return Response.json({ bookings: [] });
 }

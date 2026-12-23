@@ -72,12 +72,9 @@ function deterministicParse(prompt: string, now: Date): ReserveInput {
 
   let date = prompt.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
   if (!date) {
+    const dayOffset = /\btoday\b/i.test(prompt) && !/tomorrow/i.test(prompt) ? 0 : 1;
     const requestedDate = new Date(now.getTime());
-    if (/tomorrow/i.test(prompt)) {
-      requestedDate.setUTCDate(requestedDate.getUTCDate() + 1);
-    } else {
-      requestedDate.setUTCDate(requestedDate.getUTCDate() + 1);
-    }
+    requestedDate.setUTCDate(requestedDate.getUTCDate() + dayOffset);
     date = requestedDate.toISOString().slice(0, 10);
   }
 
@@ -176,6 +173,15 @@ export async function runBookingAgent({
       let modelCalls: number | null = null;
       let answerSource: ReplyFrom = "receipt";
       let answer: string;
+      const stepUsage = {
+        count: 0,
+        input: 0,
+        output: 0,
+        total: 0,
+        hasInput: false,
+        hasOutput: false,
+        hasTotal: false,
+      };
 
       if (model) {
         try {
@@ -184,6 +190,21 @@ export async function runBookingAgent({
             instructions: buildInstructions(now),
             prompt,
             timeout: timeoutMs,
+            onStepEnd: (step) => {
+              stepUsage.count += 1;
+              if (step.usage.inputTokens != null) {
+                stepUsage.input += step.usage.inputTokens;
+                stepUsage.hasInput = true;
+              }
+              if (step.usage.outputTokens != null) {
+                stepUsage.output += step.usage.outputTokens;
+                stepUsage.hasOutput = true;
+              }
+              if (step.usage.totalTokens != null) {
+                stepUsage.total += step.usage.totalTokens;
+                stepUsage.hasTotal = true;
+              }
+            },
             tools: {
               reserveDesk: tool({
                 description: "Reserve a desk for a specific ISO time slot.",
@@ -217,6 +238,10 @@ export async function runBookingAgent({
             Sentry.captureException(error);
             answerSource = "receipt";
             answer = receiptAnswer(state.lastResult);
+            modelCalls = stepUsage.count > 0 ? stepUsage.count : null;
+            inputTokens = stepUsage.hasInput ? stepUsage.input : null;
+            outputTokens = stepUsage.hasOutput ? stepUsage.output : null;
+            totalTokens = stepUsage.hasTotal ? stepUsage.total : null;
           } else if (isDeadlineError(error)) {
             throw new RunDeadlineError(Math.round(timeoutMs / 1000));
           } else {

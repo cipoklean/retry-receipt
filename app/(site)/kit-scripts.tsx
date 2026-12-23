@@ -9,8 +9,28 @@ const files: Array<[string, boolean]> = [
   ["/assets/layout/layout.js", true],
 ];
 
+function watchFooterBar() {
+  const bar = document.querySelector("body > nav.actionbar");
+  const footer = document.querySelector("footer.closing");
+  if (!bar || !footer || !("IntersectionObserver" in window)) return;
+  let footerOn = false;
+  const hide = () => {
+    if (!footerOn) return;
+    if (bar.getAttribute("data-bar") !== "hidden") {
+      bar.setAttribute("data-bar", "hidden");
+      (bar as HTMLElement).inert = true;
+    }
+  };
+  new IntersectionObserver((entries) => {
+    footerOn = entries.some((e) => e.isIntersecting);
+    hide();
+  }).observe(footer);
+  new MutationObserver(hide).observe(bar, { attributes: true, attributeFilter: ["data-bar"] });
+}
+
 export default function KitScripts() {
   useEffect(() => {
+    watchFooterBar();
     const timer = setTimeout(() => {
       for (const [src, module] of files) {
         const script = document.createElement("script");

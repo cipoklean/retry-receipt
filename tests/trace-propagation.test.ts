@@ -9,6 +9,7 @@ describe("tracePropagationTargets", () => {
   it("excludes /api/book but nothing else", () => {
     expect(matches("/api/book")).toBe(false);
     expect(matches("/api/bookings")).toBe(true);
+    expect(matches("/api/bookings?conversationId=CONV-0123456789ABCDEF")).toBe(true);
     expect(matches("/lab")).toBe(true);
     expect(matches("/")).toBe(true);
   });

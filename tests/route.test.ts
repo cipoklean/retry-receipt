@@ -2,6 +2,16 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/book/route";
 import { getBookingStore } from "@/lib/runtime";
 
+const CONV = "CONV-0123456789ABCDEF";
+
+function resetStore() {
+  const globalForBookings = globalThis as Record<string, unknown>;
+  const existing = globalForBookings.__retryReceiptStore as { close(): void } | undefined;
+  existing?.close();
+  delete globalForBookings.__retryReceiptStore;
+  return getBookingStore();
+}
+
 function bookingRequest(body: string, ip?: string) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (ip) headers["x-forwarded-for"] = ip;
@@ -16,6 +26,7 @@ function validBody() {
   return JSON.stringify({
     prompt: "Book Desk A tomorrow at 10:00",
     strategy: "naive",
+    conversationId: CONV,
     injectLostAcknowledgement: true,
   });
 }
@@ -29,7 +40,7 @@ describe("POST /api/book", () => {
     delete (globalThis as Record<string, unknown>).__retryReceiptRunLimiter;
     vi.stubEnv("RUN_LIMIT_PER_VISITOR", "");
     vi.stubEnv("RUN_LIMIT_GLOBAL", "");
-    getBookingStore().clear();
+    resetStore();
   });
 
   afterEach(() => {
@@ -78,7 +89,7 @@ describe("POST /api/book run limits", () => {
     vi.stubEnv("OPENAI_API_KEY", "");
     vi.stubEnv("RUN_LIMIT_PER_VISITOR", "1");
     delete (globalThis as Record<string, unknown>).__retryReceiptRunLimiter;
-    getBookingStore().clear();
+    resetStore();
   });
 
   afterEach(() => {
@@ -97,7 +108,7 @@ describe("POST /api/book run limits", () => {
 
     const rowsFromFirst = (await first.json()).bookingsCreated;
     expect(rowsFromFirst).toBe(2);
-    expect(getBookingStore().list()).toHaveLength(2);
+    expect(getBookingStore().list(CONV)).toHaveLength(2);
 
     const other = await POST(bookingRequest(validBody(), "203.0.113.8"));
     expect(other.status).toBe(200);
@@ -113,7 +124,7 @@ describe("POST /api/book intent conversations", () => {
     vi.stubEnv("RUN_LIMIT_PER_VISITOR", "");
     vi.stubEnv("RUN_LIMIT_GLOBAL", "");
     delete (globalThis as Record<string, unknown>).__retryReceiptRunLimiter;
-    getBookingStore().clear();
+    resetStore();
   });
 
   afterEach(() => {
@@ -141,7 +152,7 @@ describe("POST /api/book intent conversations", () => {
     expect(firstJson.conversationId).toBe(conversationId);
     expect(secondJson.bookingsCreated).toBe(0);
     expect(secondJson.rowsForIntent).toBe(1);
-    expect(getBookingStore().list()).toHaveLength(1);
+    expect(getBookingStore().list(CONV)).toHaveLength(1);
   });
 
   it("documents the fixed-mode gap with rowsForIntent 2", async () => {
@@ -152,11 +163,22 @@ describe("POST /api/book intent conversations", () => {
 
     expect(second.status).toBe(200);
     expect(secondJson.rowsForIntent).toBe(2);
-    expect(getBookingStore().list()).toHaveLength(2);
+    expect(getBookingStore().list(CONV)).toHaveLength(2);
   });
 
   it("rejects a malformed conversationId with 400", async () => {
     const response = await POST(bookingRequest(intentBody("intent", "CONV-xyz")));
     expect(response.status).toBe(400);
+  });
+
+  it("returns only the run conversation's rows in bookings", async () => {
+    await POST(bookingRequest(intentBody("fixed", "CONV-AAAAAAAAAAAAAAAA")));
+    const response = await POST(bookingRequest(intentBody("fixed", "CONV-BBBBBBBBBBBBBBBB")));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.bookings).toHaveLength(1);
+    expect(getBookingStore().list("CONV-AAAAAAAAAAAAAAAA")).toHaveLength(1);
+    expect(getBookingStore().list("CONV-BBBBBBBBBBBBBBBB")).toHaveLength(1);
   });
 });

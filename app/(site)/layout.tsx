@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: "Retry Receipt: AI retry lab for developers",
   description:
-    "A desk-booking agent whose retry can write two SQLite rows while its answer cites one receipt, replayed with a stable request ID.",
+    "A desk-booking agent whose retry writes two SQLite rows while its answer cites one receipt, and the intent key that stops it.",
   openGraph: {
     title: "Retry Receipt: AI retry lab for developers",
     description:

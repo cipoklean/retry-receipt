@@ -22,7 +22,7 @@ export default function LabPage() {
           The fault (losing the first acknowledgement after the commit) and the single retry are injected by the harness, not by the model.
         </p>
         <p className="lab-notice">
-          Prompts and replies are recorded for tracing, so use synthetic text only. On the hosted lab the ledger is shared and runs are limited.
+          Prompts and replies are recorded for tracing, so use synthetic text only. You see only your own conversation&apos;s rows. The hosted lab limits runs.
         </p>
         <RetryReceiptDemo />
       </main>

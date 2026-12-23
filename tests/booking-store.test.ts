@@ -36,15 +36,20 @@ describe("booking store migration", () => {
     legacy.close();
 
     const store = createBookingStore(filename);
-    expect(store.list()).toHaveLength(1);
+    expect(store.list("CONV-0123456789ABCDEF")).toHaveLength(0);
     const result = store.reserve(
       { desk: "Desk B", slot: "2027-01-15T11:00:00Z" },
       "op-2",
       "CONV-0123456789ABCDEF",
     );
     expect(result.alreadyExisted).toBe(false);
-    expect(store.list()).toHaveLength(2);
+    expect(store.list("CONV-0123456789ABCDEF")).toHaveLength(1);
     store.close();
+
+    const check = new Database(filename);
+    const rows = check.prepare("SELECT COUNT(*) AS count FROM bookings").get() as { count: number };
+    expect(rows.count).toBe(2);
+    check.close();
   });
 
   it("countForIntent counts only that conversation", () => {
@@ -59,6 +64,22 @@ describe("booking store migration", () => {
     expect(store.countForIntent("CONV-AAAAAAAAAAAAAAAA", "Desk B", input.slot)).toBe(1);
     expect(store.countForIntent("CONV-BBBBBBBBBBBBBBBB", input.desk, input.slot)).toBe(1);
     expect(store.countForIntent("CONV-CCCCCCCCCCCCCCCC", input.desk, input.slot)).toBe(0);
+    store.close();
+  });
+
+  it("list and clear touch only the given conversation", () => {
+    const store = createBookingStore(":memory:");
+    const input = { desk: "Desk A", slot: "2027-01-15T10:00:00Z" };
+    store.reserve(input, "op-a", "CONV-AAAAAAAAAAAAAAAA");
+    store.reserve({ desk: "Desk B", slot: input.slot }, "op-b", "CONV-BBBBBBBBBBBBBBBB");
+
+    expect(store.list("CONV-AAAAAAAAAAAAAAAA")).toHaveLength(1);
+    expect(store.list("CONV-BBBBBBBBBBBBBBBB")).toHaveLength(1);
+    expect(store.list("CONV-CCCCCCCCCCCCCCCC")).toHaveLength(0);
+
+    store.clear("CONV-AAAAAAAAAAAAAAAA");
+    expect(store.list("CONV-AAAAAAAAAAAAAAAA")).toHaveLength(0);
+    expect(store.list("CONV-BBBBBBBBBBBBBBBB")).toHaveLength(1);
     store.close();
   });
 });

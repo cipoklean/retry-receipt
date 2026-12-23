@@ -57,21 +57,21 @@ Use the [live lab](https://retry-receipt.158-180-57-167.sslip.io/lab), or run it
 4. Select **Intent**, tick **Answer from the receipt**, and run twice. There is one row and one receipt, with one model call per run.
 5. With Sentry configured, search for the trace ID shown in the lab. `booking.rows_for_intent` on the `booking harness` span is the number of rows for that booking.
 
-**Reset** clears the ledger and starts a new conversation. Changing the identity also starts a new conversation.
+The ledger shows only your conversation. **Reset** clears it and starts a new one. Changing the identity also starts a new conversation.
 
 ## Safety, Privacy & Guardrails
 
 1. Synthetic data only. Prompts and replies are sent to Sentry and to the model provider.
-2. There is no login. A public instance should set the run limits in `.env.example`; a refused run returns 429 and writes nothing.
+2. There is no login. A public instance should set the run limits in `.env.example`; a refused run returns 429 and writes nothing. The visitor limit trusts `X-Forwarded-For`, so the proxy in front must overwrite that header, as Caddy does by default.
 3. Naive mode is unsafe on purpose.
-4. The intent key covers one conversation. It does not stop two people from booking the same desk; that needs a uniqueness rule on desk and time.
+4. The intent key covers one conversation. Reloading the lab starts a new one, so asking again there books again. The key also does not stop two people from booking the same desk; that needs a uniqueness rule on desk and time.
 5. A run stops after `RUN_TIMEOUT_SECONDS` (default 120). If the booking was already saved, the run returns its receipt; otherwise it returns 504.
 6. The ledger is one SQLite file for one server process.
 7. No real reservation system is connected.
 
 ## Engineering Highlights (Verified)
 
-Measured on 23 December 2026 on the live instance at commit `cd203f8`, with `deepseek/deepseek-v4.1-flash:free`. Each setup had 5 conversations that asked for the same booking twice. All 40 runs completed.
+Measured on 23 December 2026 on the live server at commit `cd203f8`, calling the app directly rather than through the public URL, with `deepseek/deepseek-v4.1-flash:free`. Each setup had 5 conversations that asked for the same booking twice. All 40 runs completed.
 
 | Setup | Rows after asking twice | Model calls per run | Median tokens | Median latency (range) |
 |---|---:|---:|---:|---:|
@@ -94,7 +94,7 @@ app/
   (site)/                 product page at /
   (lab)/lab/              live lab at /lab
   api/book/               runs the agent
-  api/bookings/           reads and resets the ledger
+  api/bookings/           reads and resets one conversation's ledger
   retry-receipt-demo.tsx  lab client component
 lib/                      agent, retry, intent key, ledger, run limits
 tests/                    Vitest suites

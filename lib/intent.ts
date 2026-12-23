@@ -4,6 +4,8 @@ import type { ReserveInput } from "./types";
 
 const slotSchema = z.iso.datetime({ offset: true, local: true });
 
+export const conversationIdSchema = z.string().regex(/^CONV-[0-9A-F]{16}$/);
+
 export function normalizeReserveInput(input: ReserveInput): ReserveInput {
   const deskCore = input.desk.trim().replace(/^desk\s+/i, "").trim();
   if (deskCore === "") {

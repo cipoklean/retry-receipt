@@ -4,7 +4,7 @@ import { dmMono, funnelDisplay, funnelSans } from "../fonts";
 export const metadata: Metadata = {
   title: "Retry lab: run the desk-booking agent",
   description:
-    "Run the desk-booking agent with a naive or fixed retry identity and count the rows in the SQLite ledger.",
+    "Run the desk-booking agent with a naive, fixed or intent retry identity and count the rows in the SQLite ledger.",
   icons: { icon: "/favicon.svg" },
 };
 

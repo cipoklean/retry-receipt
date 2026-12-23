@@ -46,7 +46,10 @@ export function createBookingStore(filename: string) {
   );
   const listStatement = db.prepare(
     `SELECT id, receipt_id, operation_id, desk, slot, created_at
-     FROM bookings ORDER BY created_at ASC, id ASC`,
+     FROM bookings WHERE conversation_id = ? ORDER BY created_at ASC, id ASC`,
+  );
+  const clearStatement = db.prepare(
+    "DELETE FROM bookings WHERE conversation_id = ?",
   );
 
   function mapRow(row: Record<string, string>): Booking {
@@ -134,12 +137,12 @@ export function createBookingStore(filename: string) {
       return row.count;
     },
 
-    list(): Booking[] {
-      return (listStatement.all() as Record<string, string>[]).map(mapRow);
+    list(conversationId: string): Booking[] {
+      return (listStatement.all(conversationId) as Record<string, string>[]).map(mapRow);
     },
 
-    clear() {
-      db.prepare("DELETE FROM bookings").run();
+    clear(conversationId: string) {
+      clearStatement.run(conversationId);
     },
 
     close() {

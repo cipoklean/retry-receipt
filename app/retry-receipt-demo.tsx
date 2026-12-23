@@ -18,13 +18,6 @@ export default function RetryReceiptDemo() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/bookings")
-      .then((response) => response.json())
-      .then((data: { bookings: Booking[] }) => setBookings(data.bookings))
-      .catch(() => setError("Could not load the booking ledger."));
-  }, []);
-
-  useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => {
       setRunningSeconds((seconds) => seconds + 1);
@@ -46,13 +39,18 @@ export default function RetryReceiptDemo() {
   }
 
   function setStrategy(next: RetryStrategy) {
-    if (next !== strategy) setConversationId(null);
+    if (next !== strategy) {
+      setConversationId(null);
+      setResult(null);
+      setBookings([]);
+      setError(null);
+    }
     setStrategyState(next);
   }
 
-  async function reloadLedger() {
+  async function reloadLedger(id: string) {
     try {
-      const response = await fetch("/api/bookings");
+      const response = await fetch(`/api/bookings?conversationId=${id}`);
       const data = (await response.json()) as { bookings: Booking[] };
       setBookings(data.bookings);
     } catch {
@@ -65,6 +63,7 @@ export default function RetryReceiptDemo() {
     setRunning(true);
     setError(null);
 
+    const runConversationId = ensureConversationId();
     try {
       const response = await fetch("/api/book", {
         method: "POST",
@@ -73,7 +72,7 @@ export default function RetryReceiptDemo() {
           prompt,
           strategy,
           replyFrom: receiptAnswer ? "receipt" : "model",
-          conversationId: ensureConversationId(),
+          conversationId: runConversationId,
           injectLostAcknowledgement: faultInjected,
         }),
       });
@@ -89,7 +88,7 @@ export default function RetryReceiptDemo() {
       setError(
         runError instanceof Error ? runError.message : "The booking run failed.",
       );
-      reloadLedger();
+      reloadLedger(runConversationId);
     } finally {
       setRunning(false);
     }
@@ -97,7 +96,10 @@ export default function RetryReceiptDemo() {
 
   async function reset() {
     try {
-      await fetch("/api/bookings", { method: "DELETE" });
+      if (conversationId) {
+        const response = await fetch(`/api/bookings?conversationId=${conversationId}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("reset failed");
+      }
       setBookings([]);
       setResult(null);
       setError(null);
@@ -146,6 +148,7 @@ export default function RetryReceiptDemo() {
             <button
               type="button"
               aria-pressed={strategy === "naive"}
+              disabled={running}
               onClick={() => setStrategy("naive")}
             >
               Naive · new ID
@@ -153,6 +156,7 @@ export default function RetryReceiptDemo() {
             <button
               type="button"
               aria-pressed={strategy === "fixed"}
+              disabled={running}
               onClick={() => setStrategy("fixed")}
             >
               Fixed · same ID
@@ -160,6 +164,7 @@ export default function RetryReceiptDemo() {
             <button
               type="button"
               aria-pressed={strategy === "intent"}
+              disabled={running}
               onClick={() => setStrategy("intent")}
             >
               Intent · same booking
@@ -230,7 +235,7 @@ export default function RetryReceiptDemo() {
               )}
               <dl className="metrics">
                 <div className={bookingsCreated > 1 ? "metric metric--alert" : "metric"}>
-                  <dt>Bookings</dt><dd>{bookingsCreated}</dd>
+                  <dt>Rows this run wrote</dt><dd>{bookingsCreated}</dd>
                 </div>
                 <div className="metric">
                   <dt>Latency</dt><dd>{result.latencyMs} ms</dd>
@@ -244,7 +249,7 @@ export default function RetryReceiptDemo() {
                 <div><dt>Conversation</dt><dd className="mono">{result.conversationId}</dd></div>
                 <div><dt>Model calls</dt><dd>{result.modelCalls !== null ? `${result.modelCalls} · answer from the ${result.answerSource}` : "n/a"}</dd></div>
                 {rowsForIntent !== null && (
-                  <div className={rowsForIntent > 1 ? "metric--alert" : undefined}><dt>Rows for this booking</dt><dd>{rowsForIntent}</dd></div>
+                  <div className={rowsForIntent > 1 ? "metric--alert" : undefined}><dt>Rows for this booking, all asks</dt><dd>{rowsForIntent}</dd></div>
                 )}
                 <div><dt>Trace ID</dt><dd className="mono">{result.traceId ?? "Sentry not configured"}</dd></div>
                 <div><dt>Model</dt><dd>{result.modelUsed ? result.model : "Deterministic parser · add SANDBASE_API_KEY for model tracing"}</dd></div>
@@ -257,7 +262,7 @@ export default function RetryReceiptDemo() {
             <div className="result-empty">
               <p>Run naive once to see the duplicate. Run fixed twice: asking again still adds a row. Run intent twice: it returns the first receipt.</p>
               <dl className="metrics" aria-hidden="true">
-                <div className="metric"><dt>Bookings</dt><dd>—</dd></div>
+                <div className="metric"><dt>Rows this run wrote</dt><dd>—</dd></div>
                 <div className="metric"><dt>Latency</dt><dd>—</dd></div>
                 <div className="metric"><dt>Tokens</dt><dd>—</dd></div>
               </dl>
@@ -301,7 +306,7 @@ export default function RetryReceiptDemo() {
 
       <section className="lab-card lab-ledger" aria-labelledby="lab-ledger-title">
         <div className="lab-card__head lab-card__head--row">
-          <h2 id="lab-ledger-title">Saved booking ledger</h2>
+          <h2 id="lab-ledger-title">Ledger for this conversation</h2>
           <span className="ledger-count">{bookings.length} {bookings.length === 1 ? "row" : "rows"}</span>
         </div>
         <div className="ledger-scroll">

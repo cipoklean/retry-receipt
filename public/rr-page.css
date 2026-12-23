@@ -31,7 +31,7 @@
 }
 
 .ly-piece.rr-pos-a { left: 4%; top: 5%; width: 52%; height: 49%; }
-.ly-piece.rr-pos-b { left: 60%; top: 5%; width: 36%; height: 43%; }
+.ly-piece.rr-pos-b { left: 60%; top: 5%; width: 36%; height: 33%; }
 .ly-piece.rr-pos-c { left: 8%; top: 58%; width: 88%; height: 38%; }
 
 .rr-mini {
@@ -114,10 +114,17 @@
 }
 
 @media (max-width: 639px) {
-  .ly-collage { min-height: 230px; margin-block: var(--s-4); }
-  .rr-mini { font-size: 11px; gap: 7px; }
-  .rr-mini-row, .rr-op-pair { padding: 6px 0; }
-  .rr-mini--answer p { font-size: 16px; }
+  .hero--triptych { --hgap: 24px; }
+  .hero-hard-fact { margin-top: var(--s-3); }
+  .hero__cta { margin-top: var(--s-2); }
+  .ly-collage { min-height: 312px; margin-block: var(--s-2); }
+  .ly-piece.rr-pos-a { height: 55%; width: 55%; }
+  .ly-piece.rr-pos-b { height: 42%; left: 61%; width: 35%; }
+  .ly-piece.rr-pos-c { top: 62%; height: 34%; }
+  .rr-mini { font-size: 10px; gap: 4px; padding: 8px; }
+  .rr-mini-row, .rr-op-pair { padding: 4px 0; gap: 6px; }
+  .rr-mini-dim { font-size: 0.9em; }
+  .rr-mini--answer p { font-size: 15px; max-width: none; }
 }
 
 /* ---------- nav menu cards ---------- */
@@ -288,7 +295,13 @@
 
 .cmp { min-height: 0; margin-top: var(--s-6); }
 
-.cmp-row:has(.cmp-ledger) { align-items: start; }
+.cmp-row:has(.cmp-ledger) { align-items: stretch; }
+
+@media (min-width: 640px) {
+  .cmp-ledgers__cell { display: flex; flex-direction: column; }
+
+  .cmp-ledgers .cmp-ledger { flex: 1; }
+}
 
 .cmp-ledger { min-height: 176px;
   display: grid;
@@ -337,7 +350,7 @@
 
 /* ---------- #tracing: the diagram visual inside its panel ---------- */
 
-.rr-diagram-panel { --p-h: 560px; }
+.rr-diagram-panel { --p-h: 430px; }
 
 .trace-map {
   position: relative;
@@ -423,6 +436,10 @@
   .trace-hub { min-height: 84px; font-size: 11px; }
 }
 
+#tracing .rr-trace-attrs { margin-block: 22px; }
+
+#faq .rr-faq-link { margin-top: 18px; }
+
 .rr-faq-link { display: flex; align-items: center; gap: 10px; }
 
 .cmp-row > .cmp-feature {
@@ -473,10 +490,32 @@
 }
 
 @media (max-width: 639px) {
-  .cmp-ledger { min-height: 236px; align-content: space-between; }
+  #compare { --hm: 1; --padb: 64px; }
+  #compare > .wrap { display: block; }
+  #compare .cmp { margin-top: var(--s-5); }
+  #compare .cmp-row { padding-block: 8px; }
+  #compare .cmp-ledgers { margin-top: var(--s-5); }
+  .cmp-ledger { min-height: 0; gap: 7px; padding: 13px 14px; }
+  .cmp-ledgers.cmp-row { row-gap: 14px; border-bottom: 0; }
   .trace-map { grid-template-rows: none; align-content: space-between; }
   .trace-hub span { width: 100%; }
   .trace-hub { justify-items: stretch; width: 100%; min-height: 150px; }
   .trace-node { min-height: 96px; }
-  #tracing .rr-trace-attrs > li { padding-block: var(--s-5); }
+  #tracing .rr-trace-attrs > li { padding-block: var(--s-3); }
+}
+
+/* phone: the faq rows and the tracing diagram compress so the sections hold their screens */
+@media (max-width: 639px) {
+  .faq > :is(.faq__item, details) { padding: var(--s-3) 0; }
+  #faq .rr-faq-link { margin-top: 10px; }
+  .rr-diagram-panel { --p-h: 400px; }
+  .trace-node { min-height: 64px; }
+  .trace-hub { min-height: 110px; }
+  .trace-map { gap: 10px; }
+}
+
+/* desktop: the faq's short answers spread through their screen so the footer's band gap matches the others */
+@media (min-width: 1024px) {
+  #faq .faq > :is(.faq__item, details) { padding: var(--s-6) 0; }
+  #faq .section-head, #faq .section-head--split { margin-bottom: calc(var(--ly-head-gap) + var(--s-4)); }
 }
