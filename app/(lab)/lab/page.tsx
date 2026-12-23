@@ -16,7 +16,7 @@ export default function LabPage() {
       <main className="lab-main">
         <h1>Retry lab</h1>
         <p className="lab-intro">
-          Run the desk-booking agent with a naive or a fixed retry identity, then count the rows it wrote in the SQLite ledger.
+          Run the desk-booking agent with a naive, fixed or intent retry identity, then count the rows it wrote in the SQLite ledger.
         </p>
         <p className="lab-notice">
           The fault (losing the first acknowledgement after the commit) and the single retry are injected by the harness, not by the model.

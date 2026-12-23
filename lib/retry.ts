@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
 import type { BookingStore } from "./booking-store";
 import type { Attempt, ReserveInput, ReserveResult, RetryStrategy } from "./types";
+import { intentOperationId } from "./intent";
 
 export class LostAcknowledgementError extends Error {
   constructor() {
@@ -12,6 +13,7 @@ export class LostAcknowledgementError extends Error {
 
 export type RetryExecution = {
   requestId: string;
+  conversationId?: string;
   input: ReserveInput;
   strategy: RetryStrategy;
   injectLostAcknowledgement: boolean;
@@ -27,13 +29,17 @@ export type RetryResult = {
 function operationIdForAttempt(
   strategy: RetryStrategy,
   requestId: string,
+  conversationId: string,
+  input: ReserveInput,
 ): string {
+  if (strategy === "intent") return intentOperationId(conversationId, input);
   // The naive harness treats the retry as a new logical operation.
   return strategy === "fixed" ? requestId : `attempt-${randomUUID()}`;
 }
 
 export async function runWithRetry({
   requestId,
+  conversationId,
   input,
   strategy,
   injectLostAcknowledgement,
@@ -41,9 +47,15 @@ export async function runWithRetry({
   attempts: collector,
 }: RetryExecution): Promise<RetryResult> {
   const attempts = collector ?? [];
+  const conversation = conversationId ?? requestId;
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const operationId = operationIdForAttempt(strategy, requestId);
+    const operationId = operationIdForAttempt(
+      strategy,
+      requestId,
+      conversation,
+      input,
+    );
     let committedResult: ReserveResult | undefined;
 
     try {
@@ -60,7 +72,7 @@ export async function runWithRetry({
           },
         },
         async () => {
-          const reserved = store.reserve(input, operationId);
+          const reserved = store.reserve(input, operationId, conversation);
           committedResult = reserved;
 
           if (attempt === 1 && injectLostAcknowledgement) {

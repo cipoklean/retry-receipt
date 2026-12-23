@@ -25,13 +25,24 @@ export function createBookingStore(filename: string) {
     )
   `);
 
+  const columns = db.prepare("PRAGMA table_info(bookings)").all() as {
+    name: string;
+  }[];
+  if (!columns.some((column) => column.name === "conversation_id")) {
+    db.exec("ALTER TABLE bookings ADD COLUMN conversation_id TEXT");
+  }
+
   const findByOperation = db.prepare(
     `SELECT id, receipt_id, operation_id, desk, slot, created_at
      FROM bookings WHERE operation_id = ?`,
   );
   const insert = db.prepare(
-    `INSERT INTO bookings (id, receipt_id, operation_id, desk, slot, created_at)
-     VALUES (@id, @receiptId, @operationId, @desk, @slot, @createdAt)`,
+    `INSERT INTO bookings (id, receipt_id, operation_id, desk, slot, created_at, conversation_id)
+     VALUES (@id, @receiptId, @operationId, @desk, @slot, @createdAt, @conversationId)`,
+  );
+  const countIntent = db.prepare(
+    `SELECT COUNT(*) AS count
+     FROM bookings WHERE conversation_id = ? AND desk = ? AND slot = ?`,
   );
   const listStatement = db.prepare(
     `SELECT id, receipt_id, operation_id, desk, slot, created_at
@@ -50,7 +61,11 @@ export function createBookingStore(filename: string) {
   }
 
   return {
-    reserve(input: ReserveInput, operationId: string): ReserveResult {
+    reserve(
+      input: ReserveInput,
+      operationId: string,
+      conversationId?: string,
+    ): ReserveResult {
       return Sentry.startSpan(
         {
           name: "sqlite reserve booking",
@@ -92,6 +107,7 @@ export function createBookingStore(filename: string) {
             desk: input.desk,
             slot: input.slot,
             createdAt,
+            conversationId: conversationId ?? null,
           });
 
           Sentry.getActiveSpan()?.setAttributes({
@@ -109,6 +125,13 @@ export function createBookingStore(filename: string) {
           };
         },
       );
+    },
+
+    countForIntent(conversationId: string, desk: string, slot: string): number {
+      const row = countIntent.get(conversationId, desk, slot) as {
+        count: number;
+      };
+      return row.count;
     },
 
     list(): Booking[] {

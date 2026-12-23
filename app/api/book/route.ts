@@ -2,14 +2,19 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import * as Sentry from "@sentry/nextjs";
 import { z } from "zod";
-import { runBookingAgent } from "@/lib/agent";
-import { estimateCostUsd, getBookingStore, getRunLimiter } from "@/lib/runtime";
+import { RunDeadlineError, runBookingAgent } from "@/lib/agent";
+import { estimateCostUsd, getBookingStore, getRunLimiter, positiveInt } from "@/lib/runtime";
 import { saveMeasurement } from "@/lib/measurements";
 import type { Attempt, RunResult } from "@/lib/types";
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(3).max(300),
-  strategy: z.enum(["naive", "fixed"]).default("fixed"),
+  strategy: z.enum(["naive", "fixed", "intent"]).default("fixed"),
+  replyFrom: z.enum(["model", "receipt"]).default("model"),
+  conversationId: z
+    .string()
+    .regex(/^CONV-[0-9A-F]{16}$/)
+    .optional(),
   injectLostAcknowledgement: z.boolean().default(true),
 });
 
@@ -42,7 +47,10 @@ export async function POST(request: Request) {
   const attempts: Attempt[] = [];
   const startedAt = performance.now();
 
-  Sentry.setConversationId(requestId);
+  const conversationId = parsed.data.conversationId ?? requestId;
+  const timeoutMs = (positiveInt(process.env.RUN_TIMEOUT_SECONDS) ?? 120) * 1000;
+
+  Sentry.setConversationId(conversationId);
   Sentry.setUser({ id: "demo-desk-operator" });
 
   const traceId = process.env.SENTRY_DSN
@@ -53,6 +61,9 @@ export async function POST(request: Request) {
     const agentResult = await runBookingAgent({
       prompt: parsed.data.prompt,
       requestId,
+      conversationId,
+      replyFrom: parsed.data.replyFrom,
+      timeoutMs,
       strategy: parsed.data.strategy,
       injectLostAcknowledgement: parsed.data.injectLostAcknowledgement,
       store,
@@ -61,6 +72,13 @@ export async function POST(request: Request) {
     const bookings = store.list();
     const result: RunResult = {
       requestId,
+      conversationId,
+      replyFrom: parsed.data.replyFrom,
+      answerSource: agentResult.answerSource,
+      rowsForIntent: agentResult.rowsForIntent,
+      modelCalls: agentResult.modelCalls,
+      commitToReplyMs: agentResult.commitToReplyMs,
+      answerReceiptVerified: agentResult.answerReceiptVerified,
       traceId,
       strategy: parsed.data.strategy,
       faultInjected: parsed.data.injectLostAcknowledgement,
@@ -92,6 +110,8 @@ export async function POST(request: Request) {
       error: message,
       prompt: parsed.data.prompt,
       requestId,
+      conversationId,
+      replyFrom: parsed.data.replyFrom,
       traceId,
       strategy: parsed.data.strategy,
       faultInjected: parsed.data.injectLostAcknowledgement,
@@ -105,7 +125,7 @@ export async function POST(request: Request) {
         requestId,
         traceId,
       },
-      { status: 500 },
+      { status: error instanceof RunDeadlineError ? 504 : 500 },
     );
   }
 }

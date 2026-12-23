@@ -43,7 +43,7 @@ const globalForRunLimiter = globalThis as typeof globalThis & {
   __retryReceiptRunLimiter?: ReturnType<typeof createRateLimiter>;
 };
 
-function positiveInt(value: string | undefined): number | null {
+export function positiveInt(value: string | undefined): number | null {
   const n = Number(value);
   return value && Number.isInteger(n) && n > 0 ? n : null;
 }

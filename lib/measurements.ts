@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import * as Sentry from "@sentry/nextjs";
 import type {
   Attempt,
+  ReplyFrom,
   RetryStrategy,
   RunOutcome,
 } from "./types";
@@ -13,6 +14,13 @@ export type RunRecord = {
   error?: string;
   prompt: string;
   requestId: string;
+  conversationId?: string;
+  replyFrom?: ReplyFrom;
+  answerSource?: ReplyFrom;
+  rowsForIntent?: number | null;
+  modelCalls?: number | null;
+  commitToReplyMs?: number | null;
+  answerReceiptVerified?: boolean | null;
   traceId: string | null;
   strategy: RetryStrategy;
   faultInjected: boolean;
@@ -68,6 +76,13 @@ export function saveMeasurement(
       status: run.status,
       ...(run.error !== undefined ? { error: run.error } : {}),
       requestId: run.requestId,
+      conversationId: run.conversationId ?? null,
+      replyFrom: run.replyFrom ?? null,
+      answerSource: run.answerSource ?? null,
+      rowsForIntent: run.rowsForIntent ?? null,
+      modelCalls: run.modelCalls ?? null,
+      commitToReplyMs: run.commitToReplyMs ?? null,
+      answerReceiptVerified: run.answerReceiptVerified ?? null,
       traceId: run.traceId ?? null,
       prompt: run.prompt,
       strategy: run.strategy,

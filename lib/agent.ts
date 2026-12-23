@@ -2,19 +2,32 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, stepCountIs, tool, type LanguageModel } from "ai";
 import { z } from "zod";
 import * as Sentry from "@sentry/nextjs";
+import { performance } from "node:perf_hooks";
 import type { BookingStore } from "./booking-store";
 import type {
   Attempt,
+  ReplyFrom,
   ReserveInput,
   ReserveResult,
   RetryStrategy,
   RunOutcome,
 } from "./types";
 import { runWithRetry } from "./retry";
+import { normalizeReserveInput } from "./intent";
+
+export class RunDeadlineError extends Error {
+  constructor(seconds: number) {
+    super(`The model did not finish within ${seconds} s. Nothing was booked.`);
+    this.name = "RunDeadlineError";
+  }
+}
 
 export type AgentExecution = {
   prompt: string;
   requestId: string;
+  conversationId?: string;
+  replyFrom?: ReplyFrom;
+  timeoutMs?: number;
   strategy: RetryStrategy;
   injectLostAcknowledgement: boolean;
   store: BookingStore;
@@ -28,8 +41,13 @@ export type AgentResult = {
   result: ReserveResult | null;
   parsed: ReserveInput;
   answer: string;
+  answerSource: ReplyFrom;
   model: string;
   modelUsed: boolean;
+  modelCalls: number | null;
+  rowsForIntent: number | null;
+  commitToReplyMs: number | null;
+  answerReceiptVerified: boolean | null;
   inputTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
@@ -37,6 +55,14 @@ export type AgentResult = {
 
 export function buildInstructions(now: Date): string {
   return `You are a desk-booking agent. Call reserveDesk exactly once for the requested desk and ISO time slot. After a successful tool result, state the receipt, desk, and time in one short sentence. Never invent a receipt. If the desk or the time is missing, ask for it in one short sentence instead of calling the tool. Today's date is ${now.toISOString().slice(0, 10)} (UTC); resolve relative dates such as "today" or "tomorrow" against it and give the slot in UTC.`;
+}
+
+function receiptAnswer(result: {
+  receiptId: string;
+  desk: string;
+  slot: string;
+}): string {
+  return `Booked ${result.desk} at ${result.slot}. Receipt: ${result.receiptId}.`;
 }
 
 function deterministicParse(prompt: string, now: Date): ReserveInput {
@@ -61,9 +87,26 @@ function deterministicParse(prompt: string, now: Date): ReserveInput {
   };
 }
 
+function isDeadlineError(error: unknown): boolean {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    if (current.name === "TimeoutError") return true;
+    current = current.cause;
+  }
+  return false;
+}
+
+function verifyAnswerReceipt(answer: string, receiptId: string): boolean {
+  if (!answer.includes(receiptId)) return false;
+  return !/BK-[0-9A-F]{8}/.test(answer.replaceAll(receiptId, ""));
+}
+
 export async function runBookingAgent({
   prompt,
   requestId,
+  conversationId,
+  replyFrom = "model",
+  timeoutMs = 120_000,
   strategy,
   injectLostAcknowledgement,
   store,
@@ -71,32 +114,42 @@ export async function runBookingAgent({
   model: injectedModel,
   now = new Date(),
 }: AgentExecution): Promise<AgentResult> {
+  const conversation = conversationId ?? requestId;
+
   return Sentry.startSpan(
     {
       name: "booking harness",
       op: "booking.harness",
       attributes: {
         "booking.request_id": requestId,
+        "booking.conversation_id": conversation,
         "booking.retry_strategy": strategy,
+        "booking.reply_from": replyFrom,
         "booking.fault_injected": injectLostAcknowledgement,
       },
     },
     async (span) => {
       const parsed = deterministicParse(prompt, now);
-      let lastResult: ReserveResult | null = null;
+      const state: {
+        lastResult: ReserveResult | null;
+        commitEndedAt: number | null;
+      } = { lastResult: null, commitEndedAt: null };
 
       const execute = async (input: ReserveInput) => {
-        parsed.desk = input.desk;
-        parsed.slot = input.slot;
+        const normalized = normalizeReserveInput(input);
+        parsed.desk = normalized.desk;
+        parsed.slot = normalized.slot;
         const retryResult = await runWithRetry({
           requestId,
-          input,
+          conversationId: conversation,
+          input: normalized,
           strategy,
           injectLostAcknowledgement,
           store,
           attempts,
         });
-        lastResult = retryResult.result;
+        state.lastResult = retryResult.result;
+        state.commitEndedAt = performance.now();
         return {
           receiptId: retryResult.result.receiptId,
           desk: retryResult.result.desk,
@@ -120,51 +173,103 @@ export async function runBookingAgent({
       let inputTokens: number | null = null;
       let outputTokens: number | null = null;
       let totalTokens: number | null = null;
+      let modelCalls: number | null = null;
+      let answerSource: ReplyFrom = "receipt";
       let answer: string;
 
       if (model) {
-        const result = await generateText({
-          model,
-          instructions: buildInstructions(now),
-          prompt,
-          tools: {
-            reserveDesk: tool({
-              description: "Reserve a desk for a specific ISO time slot.",
-              inputSchema: z.object({
-                desk: z.string().describe("Desk label, for example Desk A"),
-                slot: z.string().describe("ISO date and time, for example 2027-01-15T10:00:00Z"),
+        try {
+          const result = await generateText({
+            model,
+            instructions: buildInstructions(now),
+            prompt,
+            timeout: timeoutMs,
+            tools: {
+              reserveDesk: tool({
+                description: "Reserve a desk for a specific ISO time slot.",
+                inputSchema: z.object({
+                  desk: z.string().describe("Desk label, for example Desk A"),
+                  slot: z.string().describe("ISO date and time, for example 2027-01-15T10:00:00Z"),
+                }),
+                execute,
               }),
-              execute,
-            }),
-          },
-          stopWhen: stepCountIs(3),
-          telemetry: { functionId: "desk-booking-agent" },
-        });
+            },
+            stopWhen: [
+              stepCountIs(3),
+              () => replyFrom === "receipt" && state.lastResult !== null,
+            ],
+            telemetry: { functionId: "desk-booking-agent" },
+          });
 
-        inputTokens = result.usage.inputTokens ?? null;
-        outputTokens = result.usage.outputTokens ?? null;
-        totalTokens = result.usage.totalTokens ?? null;
-        answer = result.text;
+          inputTokens = result.usage.inputTokens ?? null;
+          outputTokens = result.usage.outputTokens ?? null;
+          totalTokens = result.usage.totalTokens ?? null;
+          modelCalls = result.steps.length;
+          if (replyFrom === "receipt" && state.lastResult) {
+            answerSource = "receipt";
+            answer = receiptAnswer(state.lastResult);
+          } else {
+            answerSource = "model";
+            answer = result.text;
+          }
+        } catch (error) {
+          if (state.lastResult) {
+            Sentry.captureException(error);
+            answerSource = "receipt";
+            answer = receiptAnswer(state.lastResult);
+          } else if (isDeadlineError(error)) {
+            throw new RunDeadlineError(Math.round(timeoutMs / 1000));
+          } else {
+            throw error;
+          }
+        }
       } else {
-        const result = await execute(parsed);
-        answer = `Booked ${result.desk} at ${result.slot}. Receipt: ${result.receiptId}.`;
+        answer = receiptAnswer(await execute(parsed));
+        modelCalls = 0;
       }
 
-      const outcome: RunOutcome = lastResult ? "booked" : "no_booking";
-      if (!lastResult) {
+      const answerReadyAt = performance.now();
+      const outcome: RunOutcome = state.lastResult ? "booked" : "no_booking";
+      if (!state.lastResult) {
         answer =
           answer.trim() ||
           "The model gave no answer and did not call reserveDesk.";
       }
-      span.setAttributes({ "booking.outcome": outcome });
+
+      const rowsWritten = attempts.filter((attempt) => attempt.created).length;
+      const rowsForIntent = state.lastResult
+        ? store.countForIntent(conversation, parsed.desk, parsed.slot)
+        : null;
+      const commitToReplyMs =
+        state.lastResult && state.commitEndedAt !== null
+          ? Math.round(answerReadyAt - state.commitEndedAt)
+          : null;
+      const answerReceiptVerified = state.lastResult
+        ? verifyAnswerReceipt(answer, state.lastResult.receiptId)
+        : null;
+
+      const attributes: Record<string, string | number | boolean> = {
+        "booking.outcome": outcome,
+        "booking.answer_source": answerSource,
+        "booking.rows_written": rowsWritten,
+      };
+      if (rowsForIntent !== null) attributes["booking.rows_for_intent"] = rowsForIntent;
+      if (commitToReplyMs !== null) attributes["booking.commit_to_reply_ms"] = commitToReplyMs;
+      if (answerReceiptVerified !== null) attributes["booking.answer_receipt_verified"] = answerReceiptVerified;
+      span.setAttributes(attributes);
 
       return {
         outcome,
-        result: lastResult,
+        result: state.lastResult,
         parsed,
         answer,
+        answerSource,
         model: modelUsed ? modelName : "deterministic-parser",
         modelUsed,
+        modelCalls,
+        rowsForIntent,
+        commitToReplyMs,
+        answerReceiptVerified,
         inputTokens,
         outputTokens,
         totalTokens,

@@ -106,3 +106,81 @@ describe("Retry Receipt", () => {
     expect(new Set(store.list().map((booking) => booking.receiptId)).size).toBe(2);
   });
 });
+
+describe("intent identity", () => {
+  let store: BookingStore;
+
+  beforeEach(() => {
+    store = createBookingStore(":memory:");
+  });
+
+  afterEach(() => {
+    store.close();
+  });
+
+  it("writes one row when two requests share a conversation", async () => {
+    const first = await runWithRetry({
+      requestId: "REQ-INTENT-1",
+      conversationId: "CONV-0123456789ABCDEF",
+      input,
+      strategy: "intent",
+      injectLostAcknowledgement: true,
+      store,
+    });
+    const second = await runWithRetry({
+      requestId: "REQ-INTENT-2",
+      conversationId: "CONV-0123456789ABCDEF",
+      input,
+      strategy: "intent",
+      injectLostAcknowledgement: true,
+      store,
+    });
+
+    expect(store.list()).toHaveLength(1);
+    expect(second.result.receiptId).toBe(first.result.receiptId);
+    expect(second.result.alreadyExisted).toBe(true);
+    expect(second.attempts[0].operationId).toBe(first.attempts[0].operationId);
+  });
+
+  it("writes two rows for two conversations", async () => {
+    await runWithRetry({
+      requestId: "REQ-INTENT-1",
+      conversationId: "CONV-0123456789ABCDEF",
+      input,
+      strategy: "intent",
+      injectLostAcknowledgement: true,
+      store,
+    });
+    await runWithRetry({
+      requestId: "REQ-INTENT-2",
+      conversationId: "CONV-FEDCBA9876543210",
+      input,
+      strategy: "intent",
+      injectLostAcknowledgement: true,
+      store,
+    });
+
+    expect(store.list()).toHaveLength(2);
+  });
+
+  it("documents the fixed-mode gap: asking again writes a second row", async () => {
+    await runWithRetry({
+      requestId: "REQ-FIXED-1",
+      conversationId: "CONV-0123456789ABCDEF",
+      input,
+      strategy: "fixed",
+      injectLostAcknowledgement: true,
+      store,
+    });
+    await runWithRetry({
+      requestId: "REQ-FIXED-2",
+      conversationId: "CONV-0123456789ABCDEF",
+      input,
+      strategy: "fixed",
+      injectLostAcknowledgement: true,
+      store,
+    });
+
+    expect(store.list()).toHaveLength(2);
+  });
+});

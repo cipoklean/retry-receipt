@@ -115,6 +115,7 @@ textarea#prompt:focus-visible { outline: 2px solid var(--p-accent); outline-offs
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn:not(:disabled):hover { filter: brightness(0.97); }
 
+.lab-quiet { margin: 12px 0 0; font-size: 13.5px; color: var(--p-muted); }
 .lab-error {
   margin: 16px 0 0; padding: 10px 14px; border-radius: 10px; font-size: 14.5px;
   background: color-mix(in srgb, #b3382c 10%, var(--p-surface));

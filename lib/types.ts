@@ -1,4 +1,6 @@
-export type RetryStrategy = "naive" | "fixed";
+export type RetryStrategy = "naive" | "fixed" | "intent";
+
+export type ReplyFrom = "model" | "receipt";
 
 export type Booking = {
   id: string;
@@ -36,6 +38,13 @@ export type RunOutcome = "booked" | "no_booking";
 
 export type RunResult = {
   requestId: string;
+  conversationId: string;
+  replyFrom: ReplyFrom;
+  answerSource: ReplyFrom;
+  rowsForIntent: number | null;
+  modelCalls: number | null;
+  commitToReplyMs: number | null;
+  answerReceiptVerified: boolean | null;
   traceId: string | null;
   strategy: RetryStrategy;
   faultInjected: boolean;

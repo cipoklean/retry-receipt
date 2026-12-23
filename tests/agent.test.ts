@@ -60,6 +60,7 @@ async function runAgent(
   attempts: Attempt[],
   model: MockLanguageModelV4,
   strategy: RetryStrategy = "fixed",
+  options: { replyFrom?: "model" | "receipt"; timeoutMs?: number; conversationId?: string } = {},
 ) {
   return runBookingAgent({
     prompt: "Book Desk A on 2027-01-15 at 10:00",
@@ -70,6 +71,7 @@ async function runAgent(
     attempts,
     model,
     now,
+    ...options,
   });
 }
 
@@ -196,5 +198,139 @@ describe("booking agent", () => {
     expect(result.outputTokens).toBeNull();
     expect(result.totalTokens).toBeNull();
     expect(store.list()[0].slot).toBe("2027-03-05T10:00:00Z");
+  });
+});
+
+describe("reply from the receipt and recovery", () => {
+  let store: BookingStore;
+
+  beforeEach(() => {
+    store = createBookingStore(":memory:");
+  });
+
+  afterEach(() => {
+    store.close();
+    vi.unstubAllEnvs();
+  });
+
+  it("replyFrom receipt stops after one model call with the receipt answer", async () => {
+    const attempts: Attempt[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        toolResult([{ toolCallId: "call-1", desk: "Desk A" }], 20, 7),
+        textResult("This text must never be used.", 30, 3),
+      ],
+    });
+
+    const result = await runAgent(store, attempts, model, "fixed", { replyFrom: "receipt" });
+
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(result.outcome).toBe("booked");
+    const receiptId = store.list()[0].receiptId;
+    expect(result.answer).toBe(`Booked Desk A at ${slot}. Receipt: ${receiptId}.`);
+    expect(result.answerSource).toBe("receipt");
+    expect(result.modelCalls).toBe(1);
+    expect(result.answerReceiptVerified).toBe(true);
+    expect(result.rowsForIntent).toBe(1);
+    expect(result.commitToReplyMs).not.toBeNull();
+  });
+
+  it("replyFrom model uses two calls and is unverified without a cited receipt", async () => {
+    const attempts: Attempt[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: [
+        toolResult([{ toolCallId: "call-1", desk: "Desk A" }], 20, 7),
+        textResult("Booked.", 30, 3),
+      ],
+    });
+
+    const result = await runAgent(store, attempts, model, "fixed", { replyFrom: "model" });
+
+    expect(model.doGenerateCalls).toHaveLength(2);
+    expect(result.answerSource).toBe("model");
+    expect(result.modelCalls).toBe(2);
+    expect(result.answerReceiptVerified).toBe(false);
+  });
+
+  it("recovers from the receipt when the model throws after the booking", async () => {
+    const attempts: Attempt[] = [];
+    let call = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: () => {
+        call += 1;
+        if (call === 1) {
+          return Promise.resolve(toolResult([{ toolCallId: "call-1", desk: "Desk A" }], 20, 7));
+        }
+        return Promise.reject(new Error("provider exploded"));
+      },
+    });
+
+    const result = await runAgent(store, attempts, model, "intent", {
+      conversationId: "CONV-0123456789ABCDEF",
+    });
+
+    expect(result.outcome).toBe("booked");
+    expect(result.answerSource).toBe("receipt");
+    expect(result.rowsForIntent).toBe(1);
+    expect(result.modelCalls).toBeNull();
+    expect(result.inputTokens).toBeNull();
+    expect(store.list()).toHaveLength(1);
+    expect(result.answer).toContain(store.list()[0].receiptId);
+  });
+
+  it("rejects when the model throws before any booking", async () => {
+    const attempts: Attempt[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: () => Promise.reject(new Error("provider exploded")),
+    });
+
+    await expect(runAgent(store, attempts, model)).rejects.toThrow("provider exploded");
+    expect(store.list()).toEqual([]);
+  });
+
+  it("recovers within the run when the first slot is invalid", async () => {
+    const attempts: Attempt[] = [];
+    let call = 0;
+    const model = new MockLanguageModelV4({
+      doGenerate: () => {
+        call += 1;
+        if (call === 1) {
+          return Promise.resolve({
+            content: [{
+              type: "tool-call" as const,
+              toolCallId: "call-bad",
+              toolName: "reserveDesk",
+              input: JSON.stringify({ desk: "Desk A", slot: "not a date" }),
+            }],
+            finishReason: { unified: "tool-calls" as const, raw: undefined },
+            usage: usage(20, 7),
+            warnings: [],
+          });
+        }
+        return Promise.resolve(toolResult([{ toolCallId: "call-good", desk: "Desk A" }], 30, 3));
+      },
+    });
+
+    const result = await runAgent(store, attempts, model, "fixed", { replyFrom: "receipt" });
+
+    expect(result.outcome).toBe("booked");
+    expect(store.list()).toHaveLength(1);
+    expect(store.list()[0].slot).toBe(slot);
+    expect(result.answerSource).toBe("receipt");
+  });
+
+  it("throws RunDeadlineError when the deadline fires before any booking", async () => {
+    const attempts: Attempt[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: (options: { abortSignal?: AbortSignal }) =>
+        new Promise((_, reject) => {
+          options.abortSignal?.addEventListener("abort", () => reject(options.abortSignal?.reason), { once: true });
+        }),
+    });
+
+    await expect(
+      runAgent(store, attempts, model, "fixed", { timeoutMs: 500 }),
+    ).rejects.toThrow("The model did not finish within 1 s. Nothing was booked.");
+    expect(store.list()).toEqual([]);
   });
 });

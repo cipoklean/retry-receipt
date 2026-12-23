@@ -103,3 +103,60 @@ describe("POST /api/book run limits", () => {
     expect(other.status).toBe(200);
   });
 });
+
+describe("POST /api/book intent conversations", () => {
+  beforeEach(() => {
+    vi.stubEnv("BOOKINGS_DB_PATH", ":memory:");
+    vi.stubEnv("RECORD_RUNS", "false");
+    vi.stubEnv("SANDBASE_API_KEY", "");
+    vi.stubEnv("OPENAI_API_KEY", "");
+    vi.stubEnv("RUN_LIMIT_PER_VISITOR", "");
+    vi.stubEnv("RUN_LIMIT_GLOBAL", "");
+    delete (globalThis as Record<string, unknown>).__retryReceiptRunLimiter;
+    getBookingStore().clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  function intentBody(strategy: string, conversationId?: string) {
+    return JSON.stringify({
+      prompt: "Book Desk A tomorrow at 10:00",
+      strategy,
+      conversationId,
+      injectLostAcknowledgement: true,
+    });
+  }
+
+  it("returns the first receipt when a conversation asks again with intent", async () => {
+    const conversationId = "CONV-0123456789ABCDEF";
+    const first = await POST(bookingRequest(intentBody("intent", conversationId)));
+    const second = await POST(bookingRequest(intentBody("intent", conversationId)));
+    const firstJson = await first.json();
+    const secondJson = await second.json();
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(firstJson.conversationId).toBe(conversationId);
+    expect(secondJson.bookingsCreated).toBe(0);
+    expect(secondJson.rowsForIntent).toBe(1);
+    expect(getBookingStore().list()).toHaveLength(1);
+  });
+
+  it("documents the fixed-mode gap with rowsForIntent 2", async () => {
+    const conversationId = "CONV-0123456789ABCDEF";
+    await POST(bookingRequest(intentBody("fixed", conversationId)));
+    const second = await POST(bookingRequest(intentBody("fixed", conversationId)));
+    const secondJson = await second.json();
+
+    expect(second.status).toBe(200);
+    expect(secondJson.rowsForIntent).toBe(2);
+    expect(getBookingStore().list()).toHaveLength(2);
+  });
+
+  it("rejects a malformed conversationId with 400", async () => {
+    const response = await POST(bookingRequest(intentBody("intent", "CONV-xyz")));
+    expect(response.status).toBe(400);
+  });
+});

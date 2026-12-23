@@ -7,8 +7,11 @@ const initialPrompt = "Book Desk A tomorrow at 10:00";
 
 export default function RetryReceiptDemo() {
   const [prompt, setPrompt] = useState(initialPrompt);
-  const [strategy, setStrategy] = useState<RetryStrategy>("fixed");
+  const [strategy, setStrategyState] = useState<RetryStrategy>("naive");
   const [faultInjected, setFaultInjected] = useState(true);
+  const [receiptAnswer, setReceiptAnswer] = useState(false);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [runningSeconds, setRunningSeconds] = useState(0);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<RunResult | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -21,7 +24,44 @@ export default function RetryReceiptDemo() {
       .catch(() => setError("Could not load the booking ledger."));
   }, []);
 
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      setRunningSeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+
+  function newConversationId() {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    return `CONV-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("").toUpperCase()}`;
+  }
+
+  function ensureConversationId() {
+    if (conversationId) return conversationId;
+    const created = newConversationId();
+    setConversationId(created);
+    return created;
+  }
+
+  function setStrategy(next: RetryStrategy) {
+    if (next !== strategy) setConversationId(null);
+    setStrategyState(next);
+  }
+
+  async function reloadLedger() {
+    try {
+      const response = await fetch("/api/bookings");
+      const data = (await response.json()) as { bookings: Booking[] };
+      setBookings(data.bookings);
+    } catch {
+      setError("Could not load the booking ledger.");
+    }
+  }
+
   async function runAgent() {
+    setRunningSeconds(0);
     setRunning(true);
     setError(null);
 
@@ -32,6 +72,8 @@ export default function RetryReceiptDemo() {
         body: JSON.stringify({
           prompt,
           strategy,
+          replyFrom: receiptAnswer ? "receipt" : "model",
+          conversationId: ensureConversationId(),
           injectLostAcknowledgement: faultInjected,
         }),
       });
@@ -47,6 +89,7 @@ export default function RetryReceiptDemo() {
       setError(
         runError instanceof Error ? runError.message : "The booking run failed.",
       );
+      reloadLedger();
     } finally {
       setRunning(false);
     }
@@ -58,6 +101,7 @@ export default function RetryReceiptDemo() {
       setBookings([]);
       setResult(null);
       setError(null);
+      setConversationId(null);
     } catch {
       setError("Could not reset the booking ledger.");
     }
@@ -65,6 +109,21 @@ export default function RetryReceiptDemo() {
 
   const bookingsCreated = result?.bookingsCreated ?? 0;
   const noBooking = result?.outcome === "no_booking";
+  const rowsForIntent = result?.rowsForIntent ?? null;
+  const askedAgain =
+    result?.strategy === "fixed" && rowsForIntent !== null && rowsForIntent > 1;
+  const badgeClass = noBooking
+    ? "lab-badge--muted"
+    : askedAgain || result?.strategy === "naive"
+      ? "lab-badge--warn"
+      : "lab-badge--good";
+  const badgeText = noBooking
+    ? "No booking"
+    : askedAgain
+      ? `Asked again: ${rowsForIntent} rows`
+      : result?.strategy === "naive"
+        ? "Naive retry"
+        : "Idempotent";
 
   return (
     <div className="lab-app" aria-label="Live retry lab">
@@ -98,6 +157,13 @@ export default function RetryReceiptDemo() {
             >
               Fixed · same ID
             </button>
+            <button
+              type="button"
+              aria-pressed={strategy === "intent"}
+              onClick={() => setStrategy("intent")}
+            >
+              Intent · same booking
+            </button>
           </div>
         </fieldset>
 
@@ -114,6 +180,19 @@ export default function RetryReceiptDemo() {
           </span>
         </label>
 
+        <label className="fault-check">
+          <input
+            type="checkbox"
+            aria-label="Answer from the receipt"
+            checked={receiptAnswer}
+            onChange={(event) => setReceiptAnswer(event.target.checked)}
+          />
+          <span>
+            <strong>Answer from the receipt</strong>
+            <small>Skips the second model call once the booking is saved.</small>
+          </span>
+        </label>
+
         <div className="lab-actions">
           <button
             className="btn btn--primary"
@@ -121,12 +200,13 @@ export default function RetryReceiptDemo() {
             onClick={runAgent}
             disabled={running || prompt.trim().length < 3}
           >
-            {running ? "Running agent…" : "Run agent"}
+            {running ? `Running agent… ${runningSeconds} s` : "Run agent"}
           </button>
           <button className="btn" type="button" onClick={reset} disabled={running}>
             Reset
           </button>
         </div>
+        <p className="lab-quiet">The free model can take over a minute.</p>
 
         {error && <p role="alert" className="lab-error">{error}</p>}
       </section>
@@ -136,8 +216,8 @@ export default function RetryReceiptDemo() {
           <div className="lab-card__head lab-card__head--row">
             <h2 id="lab-result-title">Agent answer</h2>
             {result && (
-              <span className={`lab-badge ${noBooking ? "lab-badge--muted" : result.strategy === "fixed" ? "lab-badge--good" : "lab-badge--warn"}`}>
-                {noBooking ? "No booking" : result.strategy === "fixed" ? "Idempotent" : "Naive retry"}
+              <span className={`lab-badge ${badgeClass}`}>
+                {badgeText}
               </span>
             )}
           </div>
@@ -161,6 +241,11 @@ export default function RetryReceiptDemo() {
               </dl>
               <dl className="run-meta">
                 <div><dt>Request ID</dt><dd className="mono">{result.requestId}</dd></div>
+                <div><dt>Conversation</dt><dd className="mono">{result.conversationId}</dd></div>
+                <div><dt>Model calls</dt><dd>{result.modelCalls !== null ? `${result.modelCalls} · answer from the ${result.answerSource}` : "n/a"}</dd></div>
+                {rowsForIntent !== null && (
+                  <div className={rowsForIntent > 1 ? "metric--alert" : undefined}><dt>Rows for this booking</dt><dd>{rowsForIntent}</dd></div>
+                )}
                 <div><dt>Trace ID</dt><dd className="mono">{result.traceId ?? "Sentry not configured"}</dd></div>
                 <div><dt>Model</dt><dd>{result.modelUsed ? result.model : "Deterministic parser · add SANDBASE_API_KEY for model tracing"}</dd></div>
                 {result.estimatedCostUsd !== null && (
@@ -170,7 +255,7 @@ export default function RetryReceiptDemo() {
             </div>
           ) : (
             <div className="result-empty">
-              <p>Run the naive strategy to reproduce the duplicate, then run the fixed strategy with the same fault.</p>
+              <p>Run naive once to see the duplicate. Run fixed twice: asking again still adds a row. Run intent twice: it returns the first receipt.</p>
               <dl className="metrics" aria-hidden="true">
                 <div className="metric"><dt>Bookings</dt><dd>—</dd></div>
                 <div className="metric"><dt>Latency</dt><dd>—</dd></div>

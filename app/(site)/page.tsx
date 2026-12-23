@@ -330,7 +330,7 @@ function TracingSection() {
             <h2 id="tracing-h">Sentry retry tracing</h2>
             <p>Agent Tracing records the agent, both model calls, the tool execution, every retry attempt and each SQLite write, with request and operation IDs as span attributes.</p>
             <ul className="rows rr-trace-attrs">
-              <li><span className="rows__name mono">booking.request_id</span><span className="rows__value">conversation ID</span></li>
+              <li><span className="rows__name mono">booking.request_id</span><span className="rows__value">one per request</span></li>
               <li><span className="rows__name mono">booking.operation_id</span><span className="rows__value">retry identity</span></li>
               <li><span className="rows__name mono">booking.result</span><span className="rows__value">saved · existing · lost_acknowledgement</span></li>
               <li><span className="rows__name mono">booking.outcome</span><span className="rows__value">booked · no_booking</span></li>
@@ -372,7 +372,7 @@ function FaqSection() {
           <div className="faq span-6 start-7">
             <div className="faq__item"><h3>Is the retry failure real or staged?</h3><p>Staged — the rows and spans are real.</p></div>
             <div className="faq__item"><h3>Do I need an API key?</h3><p>No. A deterministic parser runs the same tool without one.</p></div>
-            <div className="faq__item"><h3>Does the fix cover every retry?</h3><p>No, only the retry inside one request. A second request for the same desk and slot still writes a second row.</p></div>
+            <div className="faq__item"><h3>Does the fix cover every retry?</h3><p>Not alone. The request ID covers the retry inside one request; the lab’s intent mode also covers asking again.</p></div>
             <div className="faq__item"><h3>What does a retry run cost?</h3><p>$0 with the default free-tier model.</p></div>
             <div className="faq__item"><h3>Is the lab safe for real data?</h3><p>No — no login, a shared ledger, prompts recorded in Sentry. Use synthetic text.</p></div>
           </div>
